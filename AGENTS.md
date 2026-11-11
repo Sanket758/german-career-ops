@@ -1,6 +1,32 @@
 # AGENTS — career-ops
 
+For all agents no 1 thing to do on session start is to use /brain skill + vault-search mcp tool to gain the memory of previous sessions
+
 This file captures high-signal guidance for future OpenCode sessions. Every line below answers: "Would an agent likely miss this without help?"
+
+## Harness — OpenCode is the harness of record
+
+- **OpenCode is the primary harness.** `CLAUDE.md` and `GEMINI.md` are the other
+  harnesses' entry points; `AGENTS.md` is canonical and wins when they disagree.
+- ECC is installed **trimmed** for this repo, not as the full bundle:
+  `~/.config/opencode/skills/` holds the ~30 always-on skills,
+  `~/.config/opencode/skills-library/` holds the remaining ~290 as **on-demand
+  references** (read `<skill>/SKILL.md` when the domain comes up; they do not
+  load by themselves). Restoring one: `mv ~/.config/opencode/skills-library/<skill> ~/.config/opencode/skills/`.
+- The Claude Code copy of ECC was removed on 2026-10-20 so there is one surface
+  to update, not two. The ECC **source** stays at `~/.claude/plugins/marketplaces/ecc`
+  — that is where `install-apply.js` / `uninstall.js` live.
+- Re-apply or update the surface with the pinned config in `ecc-install.json`
+  (target `opencode`):
+
+  ```bash
+  node ~/.claude/plugins/marketplaces/ecc/scripts/install-apply.js \
+    --target opencode --config ecc-install.json --enable-hooks
+  ```
+
+  The config pins the module list, so an update does **not** re-expand the
+  always-on set. Do not run the installer without `--config` here: the default
+  target is `claude` and the full profile would re-add all 300+ skills.
 
 ## Setup
 
@@ -9,27 +35,37 @@ This file captures high-signal guidance for future OpenCode sessions. Every line
 git clone https://github.com/santifer/career-ops.git
 cd career-ops && npm install
 
-# 2. Install Playwright (required for PDF generation)
+# 2. Install Playwright (required for browser workflows and PDF generation)
 npx playwright install chromium
 
 # 3. Validate prerequisites
 npm run doctor
 # → must show all checks passing
 
-# 4. Configure profile
+# 4. Create your private project inventory
+# The command checks for GitHub CLI, guides the user through installation and
+# authentication, then writes data/github-project-inventory.md.
+npm run github:inventory
+
+# 5. Configure profile
 cp config/profile.example.yml config/profile.yml
 # → edit with your details (name, location, target roles, comp, visa)
 
-# 5. Configure portals
+# 6. Configure portals
 cp templates/portals.example.yml portals.yml
 # → customize companies/queries to scan
 ```
 
 ## Required Files
 
-- `cv.md` in project root — canonical CV; the system will not evaluate without it
+- `config/resume-source.yml` — user-owned resume source; the bundled example is used when no override exists
+- `data/github-project-inventory.md` — generated user-owned GitHub project inventory
 - `config/profile.yml` — must be filled in before running pipeline
 - `portals.yml` — must exist before `npm run scan`
+
+## GitHub Inventory Onboarding
+
+If `data/github-project-inventory.md` is missing, follow [docs/agent-workflows/github-inventory.md](docs/agent-workflows/github-inventory.md). Check GitHub CLI status (`gh auth status`), guide the user through terminal authentication (`gh auth login`), and run `npm run github:inventory`. Never request or paste GitHub credentials into chat.
 
 ## Pipeline Integrity — Script Execution Order
 
@@ -59,28 +95,51 @@ node scripts/update-system.mjs check
 
 | Directory | Purpose |
 |---|---|
-| `data/` | Tracking data (gitignored) — applications.md, pipeline.md, session-state.json |
+| `data/` | User data (gitignored) — tracker, session state, and GitHub inventory |
 | `reports/` | Evaluation reports (gitignored) |
-| `output/` | Generated PDFs (gitignored) |
+| `output/` | Generated cover letters and application exports (gitignored) |
 | `batch/tracker-additions/` | New entries TSVs — merged into applications.md via merge-tracker.mjs |
 | `batch/merged/` | Processed TSVs moved after merge |
 | `modes/` | Evaluation modes and archetypes; `_shared.md` = system, `_profile.md` = user customization |
 | `config/` | profile.yml (user data), profile.example.yml (template) |
-| `templates/` | portals.example.yml, states.yml, cv-template.html |
+| `templates/` | portals.example.yml and states.yml |
 
 ## Playwright Location
 
-Playwright is installed locally within the `.career-ops-env` virtual environment (UV Python). If PDF generation fails, re-run `npx playwright install chromium`.
+Playwright is installed locally within the `.career-ops-env` virtual environment (UV Python) for browser workflows and cover letters. Resume PDFs are built externally.
 
-## Pending German PDFs
+## Resume PDFs
 
-4 German CV PDFs are pending regeneration from /tmp into output/:
-- cv-sanket-sap-de.html
-- cv-sanket-carbmee-de.html
-- cv-sanket-eternal.ag-de.html
-- cv-sanket-quantum.systems-de.html
+Resume PDFs are built with `bash build_resume.sh` after the user creates their own resume YAML data, or through an explicitly configured external source.
 
-These were generated with photos removed (photo-free). Regenerate via: `node scripts/generate-pdf.mjs` or `/career-ops pdf`.
+## Application Packages — separate PDFs, humanized prose
+
+Rules the user set on 2026-10-30. Both are standing instructions, not per-request preferences.
+
+1. **Never merge the CV and the cover letter into one `pkg-*.pdf`.** Deliver two
+   separate files: `output/cv-<company>-<date>.pdf` and
+   `output/cover-letter-<company>-<date>.pdf`. (The old
+   `generate-application-package.mjs` merge step is legacy; do not reuse it.)
+2. **Run every paragraph/bullet of generated candidate-facing prose through the
+   humanizer before rendering.** Tool: `/home/sanket758/Tools/humanize-browser/humanize.mjs`
+   (workflow documented in that folder's `README.md` + `docs/usage.md`, and the
+   `humanize-browser` skill).
+
+   ```bash
+   cd /home/sanket758/Tools/humanize-browser
+   node humanize.mjs <file.md> --hidden --chunk 60      # output lands in ./out/<name>.txt
+   ```
+
+   Then re-lint and re-render: the rewritten text must still pass
+   `node scripts/lint-style-guide.mjs` (banned phrases, numerals traceable to
+   `cv.md`, current header date) before it becomes a PDF.
+
+   The site is Cloudflare-fronted and **can return `403 Attention Required`**,
+   including on plain requests from this machine (seen 2026-10-30). That is not a
+   harness bug and must not be worked around: no headless attempts, no cookie or
+   Turnstile replay. When blocked, stop and tell the user — either they clear the
+   challenge in their own browser, or they accept a hand-written de-AI pass
+   instead.
 
 ## Code RED Status
 
@@ -92,39 +151,24 @@ The system is in "CODE RED" mode (per brain hot.md): full-time job search only, 
 - **Mittelstand/financial apps**: Photo can be kept for future use
 - The 4 pending German CVs had photos removed and were regenerated photo-free into /tmp; PDFs need to be re-generated into output/
 
-## LinkedIn Apply — WORKING PATH (batch bot via CDP attach)
+## LinkedIn Apply — current Easy Apply workflow
 
-> The old EasyApply bot (`scripts/linkedin_easyapply.mjs`, `.linkedin-profile/`, mode `linkedin-apply.md`) was removed 2026-08-17 — its selectors targeted a German-UI profile and dead-ended. Do NOT rebuild it.
+- **First read:** [the new UI operator runbook](docs/brain/runbooks/linkedin-uk-easyapply-new-ui.md). It is the operational source for the current LinkedIn UI, profile-derived answers, low-fit rules, CDP recovery, questionnaire, and tracker history.
+- **Current driver:** `scripts/linkedin_apply_new_ui.mjs` attaches to the logged-in Brave session at CDP `127.0.0.1:9222`. Do not use `scripts/linkedin_batch_apply.mjs` for the current LinkedIn UI; it targets the retired DOM.
+- Use `scripts/linkedin_apply_questionnaire.mjs` and `data/linkedin-apply-questions.html` for genuinely unknown required/personal questions. The driver opens the page after normal completion, dry run, attach failure, or Ctrl-C.
+- Before answering, read `modes/_profile.md`, `config/profile.yml`, `data/Resume_Sanket_Gadge96.txt`, `data/Resume_Sanket_Gadge.txt`, and `data/linkedin-apply-answers.json`. Infer zero years for experience domains absent from the profile. Skip roles centered on unsupported specialties such as service engineering, outside broadcast/live production, and medical imaging/devices; do not ask the user obvious questions answered by these sources.
+- Submission is authorized for the active UK campaign. Submit only by clicking a recognized **Submit application** button on the review page and verify LinkedIn's confirmation state. Never treat Exit/Close/Discard as a progression control. Do not withdraw or contact employers without the user's direction.
+- Campaign checkpoint (2026-11-11): 37 confirmed submissions (17 UK prior + 20 multi-geo AI/CV submissions #165–#184). Current max row: #184.
+- **Multi-Geo Search**: LinkedIn ignores comma-separated `geoId` parameters in URLs; the driver iterates over each target `geoId` individually.
+- **CDP Timeout Recovery**: If `connectOverCDP` times out at 60s, a hung or crashed tab is blocking CDP. Inspect `http://127.0.0.1:9222/json/list` and close the hung tab target with `curl http://127.0.0.1:9222/json/close/<targetId>`. Do not kill the user's running Brave session unless all windows closed.
 
-### Working setup (all verified 2026-08-17)
+### Legacy Germany bot (historical; not the current UI)
 
-1. **Launch Chrome with a DEDICATED profile + debug port.** Chrome 136+ ignores `--remote-debugging-port` unless a non-default `--user-data-dir` is set, so the desktop-icon/default profile is NOT debuggable:
-   ```bash
-   DISPLAY=:1 nohup /opt/google/chrome/chrome --remote-debugging-port=9222 \
-     --user-data-dir=/home/sanket758/.config/career-ops-chrome \
-     --no-first-run --no-default-browser-check --ozone-platform=x11 about:blank &
-   ```
-2. **Verify auth:** `node scripts/linkedin_attach.mjs` → expect `AUTHED: true`, `STORAGE_SAVED`.
-3. **Run the batch bot** (writes to `batch/tracker-additions/*.tsv`, logs to the given file; log timestamps are UTC ~2h behind local time):
-   ```bash
-   nohup env BATCH_TPR=all BATCH_FAST=1 node scripts/linkedin_batch_apply.mjs \
-     --limit 20 --keywords "KW1,KW2,..." < /dev/null > /tmp/batch-apply-run.log 2>&1 &
-   ```
-   Monitor with: `pgrep -f linkedin_batch_apply` and `grep -c SUBMITTED /tmp/batch-apply-run.log`.
-
-### Bot behavior
-- CDP-attaches to real Chrome on 127.0.0.1:9222 (profile `~/.config/career-ops-chrome` — this profile renders the OLD-style EasyApply DOM the bot's selectors expect; a German-UI profile will break them).
-- Searches LinkedIn Jobs: Germany, Easy-Apply only (`f_AL=true`), full-time (`f_JT=F`), entry/associate/mid (`f_E=2,3,4`), recency via `BATCH_TPR` (`r604800`=week, `all`=year).
-- Scores fit vs Sanket's stack; hard-skips embedded/fpga/vhdl/verilog/marketing/sales/devops/c1-fluent-german roles; logs MISMATCH/MARGINAL for human review.
-- Answers German screening questions conservatively; if a required question is unanswerable it writes to `data/pending-questions.md`/`.json`, saves a draft, and stops the run (UNATTENDED mode).
-- On submit: handles "Save this application?" (clicks Save), writes a 9-col row to `batch/tracker-additions/batch-apply-YYYY-MM-DD-NNN.tsv`.
-
-### Known fixes baked in (2026-08-17)
-- Contact step: fills the email-type dropdown if left unselected (unselected required select disables Next).
-- Resume step is OPTIONAL — skipped when absent (some flows go contact → questions directly).
-- `nextStep` retries up to 3× with 1.5s waits.
-- German variants: submit candidates `Absenden`/`übermitteln`/`Bewerbung absenden`; success confirmation matches `gesendet|übermittelt|bewerbung (gesendet|übermittelt)`; review step matches `Überprüfen`/`Prüfen`/`Weiter`.
-- An "external apply" warning means the job has no Easy Apply button (can't auto-apply).
+`scripts/linkedin_batch_apply.mjs` and its Chrome-profile instructions were verified against an older LinkedIn DOM in August 2026. Do not use that bot for the current `jobs/search-results` / `[data-testid='dialog']` UI.
 
 ### Tracker pipeline (never edit applications.md directly)
-Run in order: `npm run doctor` → `node scripts/verify-pipeline.mjs` → `node scripts/normalize-statuses.mjs` → `node scripts/dedup-tracker.mjs` → `node scripts/merge-tracker.mjs` (merges `batch/tracker-additions/*.tsv`).
+
+After adding TSVs, run in order: `npm run doctor` → `node scripts/verify-pipeline.mjs` → `node scripts/normalize-statuses.mjs` → `node scripts/dedup-tracker.mjs` → `node scripts/merge-tracker.mjs`. Choose a TSV row ID above the current maximum; the merge script treats column 1 as a tracker row ID. Current max: #184. Dedup/merge preserve distinct LinkedIn postings when their job IDs differ.
+
+## MCP Servers
+- startupjobs.de (German DeepTech startup jobs): configured in `.mcp.json`, `.cursor/mcp.json`, and `opencode.json` (endpoint `https://mcp.startupjobs.de/sse`). See `startupjobs.md` for tools and usage.
