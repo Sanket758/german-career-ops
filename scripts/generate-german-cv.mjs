@@ -6,7 +6,7 @@
  *   node scripts/generate-german-cv.mjs [--photo] [--lang de|en] [--output PATH]
  */
 
-import { mkdirSync, readFileSync } from 'fs';
+import { mkdirSync } from 'fs';
 import { dirname, isAbsolute, join } from 'path';
 import { fileURLToPath } from 'url';
 import { execFileSync } from 'child_process';

@@ -11,7 +11,6 @@
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'fs';
 import { join, dirname } from 'path';
 import { fileURLToPath } from 'url';
-import { spawn } from 'child_process';
 import yaml from 'js-yaml';
 import { generateGermanCvHtml } from './german-cv-renderer.mjs';
 
