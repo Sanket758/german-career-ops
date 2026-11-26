@@ -1,11 +1,17 @@
-# Resume content is user-owned. This public configuration uses the bundled builder.
-# Copy to config/resume-source.yml and adjust paths for another machine.
-provider: bundled_resume_builder
-project_root: "resume"
+# Resume content is user-owned. Copy this file to config/resume-source.yml.
+# Career-ops reads master.text for evaluation; targeted PDFs are the production
+# ATS-gated variants (never a combined CV + cover-letter PDF).
+# Paths are resolved relative to project_root ("." = the career-ops repo root).
+provider: local_cv_md
+project_root: "."
 
 master:
-  text: "tests/extracted/resume.txt"
-  pdf: "pdfs/resume.pdf"
+  text: "cv.md"                  # in-repo master text used for evaluation/lint
+  pdf: "pdfs/master-cv.pdf"      # informational; point at your own master PDF
+
+targeted:
+  python_software_ai: "pdfs/python-software-ai.pdf"
+  ai_cv_agentic: "pdfs/ai-cv-agentic.pdf"
 
 build_command: "bash build_resume.sh"
 verify_command: "python3 src/verify_resume.py"

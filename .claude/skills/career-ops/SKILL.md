@@ -8,6 +8,14 @@ argument-hint: "[workflow | scan | full | deep | pdf | oferta | ofertas | apply 
 
 # career-ops -- Router
 
+## Always-load context
+
+Before resolving or executing **any** mode, read `modes/_core.md` — its header
+declares "Always Load This". It owns canonical states, command routing and the
+critical invariants (no auto-submit, no fake visa/German fluency, no mass
+applications). For a German-language JD also read `modes/de/_shared.md` after the
+English one; the German file keeps DACH vocabulary but delegates scoring to it.
+
 ## Mode Routing
 
 Determine the mode from `{{mode}}`:
@@ -31,6 +39,11 @@ Determine the mode from `{{mode}}`:
 | `batch` | `batch` |
 | `patterns` | `patterns` |
 | `followup` | `followup` |
+| `vocab` | `vocab` (German technical vocabulary flashcards) |
+| `research` | `research` (company intelligence brief) |
+| `interview-prep` | `interview-prep` |
+| `pdf` | `pdf` (separate CV / cover-letter PDFs only) |
+| `update` | no mode — run `node scripts/update-system.mjs check`; ask the user before `apply`/`rollback` |
 
 **Auto-pipeline detection:** If `{{mode}}` is not a known sub-command AND contains JD text (keywords: "responsibilities", "requirements", "qualifications", "about the role", "we're looking for", company name + role) or a URL to a JD, execute `auto-pipeline`.
 
@@ -63,6 +76,11 @@ Available commands:
   /career-ops batch     → Batch processing with parallel workers
   /career-ops patterns  → Analyze rejection patterns and improve targeting
   /career-ops followup  → Follow-up cadence tracker: flag overdue, generate drafts
+  /career-ops vocab     → German technical vocabulary flashcards (B1 → B2)
+  /career-ops research  → Company intelligence brief
+  /career-ops interview-prep → Company-specific interview preparation
+  /career-ops pdf       → Resume artifacts via the user-owned resume source
+  /career-ops update    → Check for upstream updates (ask before applying)
 
 Inbox: add URLs to data/pipeline.md → /career-ops pipeline
 Or paste a JD directly to run the full pipeline.
@@ -74,23 +92,25 @@ Or paste a JD directly to run the full pipeline.
 
 After determining the mode, load the necessary files before executing:
 
-### Modes that require `_shared.md` + their mode file:
-Read `modes/_shared.md` + `modes/{mode}.md`
+### Modes that require `_shared.md` + `_profile.md` + their mode file:
+Read `modes/_core.md` (always) + `modes/_shared.md` + `modes/_profile.md` + `modes/{mode}.md`
+(for German JDs also `modes/de/_shared.md`).
 
-Applies to: `auto-pipeline`, `oferta`, `ofertas`, `pdf`, `contacto`, `apply`, `pipeline`, `scan`, `full`, `workflow`, `batch`
+Applies to: `auto-pipeline`, `oferta`, `ofertas`, `pdf`, `contacto`, `apply`,
+`pipeline`, `scan`, `full`, `workflow`, `batch`, `vocab`, `research`, `interview-prep`
 
-### Standalone modes (only their mode file):
-Read `modes/{mode}.md`
+### Standalone modes (`_core.md` + their mode file):
+Read `modes/_core.md` + `modes/{mode}.md`
 
 Applies to: `tracker`, `deep`, `training`, `project`, `patterns`, `followup`
 
 ### Modes delegated to subagent:
-For `scan`, `apply` (with Playwright), and `pipeline` (3+ URLs): launch as Agent with the content of `_shared.md` + `modes/{mode}.md` injected into the subagent prompt.
+For `scan`, `apply` (with Brave/Playwright), and `pipeline` (3+ URLs): launch as Agent with the content of `_core.md` + `_shared.md` + `modes/{mode}.md` injected into the subagent prompt.
 
 ```
 Agent(
   subagent_type="general-purpose",
-  prompt="[content of modes/_shared.md]\n\n[content of modes/{mode}.md]\n\n[invocation-specific data]",
+  prompt="[content of modes/_core.md]\n\n[content of modes/_shared.md]\n\n[content of modes/{mode}.md]\n\n[invocation-specific data]",
   description="career-ops {mode}"
 )
 ```

@@ -1,16 +1,20 @@
 # Modus: bewerben — Live-Assistent fürs Bewerbungsformular
 
-Interaktiver Modus für den Moment, in dem der Kandidat in Chrome ein Bewerbungsformular ausfüllt. Liest, was auf dem Bildschirm steht, lädt den Kontext der vorherigen Bewertung der Stellenanzeige und erzeugt passgenaue Antworten für jede Frage des Formulars.
+Interaktiver Modus für den Moment, in dem der Kandidat im angemeldeten Brave-Fenster
+(CDP `127.0.0.1:9222`) ein Bewerbungsformular ausfüllt. Liest, was auf dem Bildschirm
+steht, lädt den Kontext der vorherigen Bewertung und erzeugt passgenaue Antworten —
+**ohne** selbst abzusenden.
 
 ## Voraussetzungen
 
-- **Empfohlen mit sichtbarem Playwright**: Im sichtbaren Modus sieht der Kandidat den Browser, und Claude kann mit der Seite interagieren.
-- **Ohne Playwright**: Der Kandidat teilt einen Screenshot oder fügt die Fragen manuell ein.
+- **Empfohlen mit angebundenem Brave**: Der Kandidat sieht den Browser, der OpenCode-Agent
+  kann die Seite lesen (`scripts/linkedin_apply_new_ui.mjs`).
+- **Ohne Browser-Zugriff**: Der Kandidat teilt einen Screenshot oder fügt die Fragen manuell ein.
 
 ## Workflow
 
 ```
-1. ERKENNEN     → aktiven Chrome-Tab lesen (Screenshot / URL / Titel)
+1. ERKENNEN     → aktiven Brave-Tab lesen (Screenshot / URL / Titel)
 2. IDENTIFIZIEREN → Firma + Rolle aus der Seite extrahieren
 3. SUCHEN       → mit bestehenden Reports unter reports/ abgleichen
 4. LADEN        → vollständigen Report lesen + Block G (falls vorhanden)
@@ -22,9 +26,9 @@ Interaktiver Modus für den Moment, in dem der Kandidat in Chrome ein Bewerbungs
 
 ## Schritt 1 — Stellenanzeige erkennen
 
-**Mit Playwright:** Snapshot der aktiven Seite. Titel, URL und sichtbaren Inhalt lesen.
+**Mit angebundenem Brave:** Snapshot der aktiven Seite. Titel, URL und sichtbaren Inhalt lesen.
 
-**Ohne Playwright:** Den Kandidaten bitten, eines der folgenden zu tun:
+**Ohne Browser-Zugriff:** Den Kandidaten bitten, eines der folgenden zu tun:
 - Einen Screenshot des Formulars teilen (das Read-Tool kann Bilder lesen)
 - Die Fragen des Formulars als Text einfügen
 - Firma + Rolle nennen, damit wir den Kontext suchen können
@@ -43,7 +47,9 @@ Wenn die Rolle auf dem Bildschirm von der bewerteten abweicht:
 - **Den Kandidaten warnen**: "Die Rolle hat sich von [X] zu [Y] geändert. Soll ich neu bewerten oder die Antworten an den neuen Titel anpassen?"
 - **Wenn anpassen**: Antworten ohne Neu-Bewertung an den neuen Titel angleichen
 - **Wenn neu bewerten**: vollständige A-F-Bewertung durchführen, Report aktualisieren, Block G neu erzeugen
-- **Tracker aktualisieren**: in `applications.md` den Rollentitel anpassen, falls nötig
+- **Tracker aktualisieren**: Bei geändertem Titel eine 9-Spalten-TSV-Zeile in
+  `batch/tracker-additions/` schreiben und `node scripts/merge-tracker.mjs` ausführen —
+  `data/applications.md` niemals direkt bearbeiten
 
 ## Schritt 4 — Fragen des Formulars analysieren
 
@@ -102,7 +108,9 @@ Hinweise:
 ## Schritt 6 — Nach dem Absenden (optional)
 
 Wenn der Kandidat bestätigt, dass die Bewerbung raus ist:
-1. Status in `applications.md` von "Evaluated" auf "Applied" setzen
+1. 9-Spalten-TSV-Zeile mit `status=Applied` in `batch/tracker-additions/` schreiben
+   und `node scripts/merge-tracker.mjs` ausführen — `data/applications.md` niemals
+   direkt bearbeiten
 2. Block G im Report mit den finalen Antworten aktualisieren
 3. Nächsten Schritt vorschlagen: `/career-ops contacto` für LinkedIn-Outreach an den Personalleiter / Hiring Manager
 

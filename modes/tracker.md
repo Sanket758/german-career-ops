@@ -2,18 +2,20 @@
 
 Reads and displays `data/applications.md`.
 
-**Tracker format:**
+**Tracker format (9 columns):**
 ```markdown
-| # | Date | Company | Role | Score | Status | PDF | Report |
+| # | Date | Company | Role | Score | Status | PDF | Report | Notes |
 ```
 
-Possible statuses: `Evaluated` → `Applied` → `Responded` → `Contacted` → `Interview` → `Offer` / `Rejected` / `Discarded` / `SKIP`
+Canonical statuses (`modes/_core.md:42-53`): `Evaluated` → `Applied` → `Responded` → `Interview` → `Offer` / `Rejected` / `Discarded` / `SKIP`
 
 - `Applied` = the candidate sent their application
 - `Responded` = A recruiter/company contacted and the candidate responded (inbound)
-- `Contacted` = The candidate proactively contacted someone at the company (outbound, e.g.: LinkedIn power move)
+- Outbound contact (e.g. a LinkedIn power move) is recorded in `Notes`, not as a status.
 
-If the user asks to update a status, edit the corresponding row.
+**Read-only mode.** If the user asks to update or add a row, write a 9-column TSV
+to `batch/tracker-additions/` and run `node scripts/merge-tracker.mjs`; never edit
+`data/applications.md` directly (`modes/_shared.md:184`).
 
 Also display statistics:
 - Total applications

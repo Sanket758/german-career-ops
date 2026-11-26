@@ -1,11 +1,16 @@
 # Mode: apply — Live Application Assistant
 
-Interactive mode for when the candidate is filling out an application form in Chrome. Reads what's on screen, loads the job context, and generates personalized answers for each form question.
+Interactive mode for when the candidate is filling out an application form in the
+logged-in Brave window. Reads what's on screen, loads the job context, and
+generates personalized answers for each form question. Never clicks Submit.
 
 ## Requirements
 
-- **Best with Playwright visible**: In visible mode, the candidate sees the browser and Claude can interact with the page.
-- **Without Playwright**: the candidate shares a screenshot or pastes the questions manually.
+- **Best with the Brave session attached over CDP `127.0.0.1:9222`**: the candidate
+  sees the browser and the OpenCode agent can read the page. The current LinkedIn
+  driver is `scripts/linkedin_apply_new_ui.mjs` (do not use the retired batch bot).
+- **Without browser access**: the candidate shares a screenshot or pastes the
+  questions manually.
 
 ## Workflow
 
@@ -20,18 +25,23 @@ Interactive mode for when the candidate is filling out an application form in Ch
 8. PRESENT   → Formatted answers ready to copy-paste
 ```
 
-## Step 0 — Open the Apply Link in Chrome
+## Step 0 — Open the Apply Link in Brave (CDP :9222)
 
-Before reading the form, open the job's apply URL(s) in Chrome so they are ready to fill out:
+Before reading the form, open the job's apply URL(s) in the logged-in Brave window so they are ready to fill out:
 
 1. Get the apply URL(s) of the ranked/selected job(s) from the evaluation report or tracker.
-2. Open them in Chrome, each in its own tab:
+2. Open them in Brave, each in its own tab:
 
    **Option A (preferred) — Real Chrome via CDP:**
    ```
    python3 scripts/open_all_jobs.py --cdp <url1> <url2> ...
    ```
-   Attaches to your running Chrome over the DevTools protocol (`--cdp-port`, default `9222`) and opens each URL as a new tab in **your real browser** — so all logins, cookies, and sessions are preserved. This fixes the old problem where a sandboxed Playwright browser lost your logins and you had to re-login on every job site. Requires Chrome to be launched from the desktop icon, which now carries `--remote-debugging-port=9222`. If the attach fails, the script prints guidance.
+   Attaches to your running Brave browser over the DevTools protocol (`--cdp-port`,
+   default `9222`) and opens each URL as a new tab in **your real browser** — so all
+   logins, cookies, and sessions are preserved. Requires Brave to be launched with
+   `--remote-debugging-port=9222`. If `connectOverCDP` times out, inspect
+   `http://127.0.0.1:9222/json/list` and close the hung tab; do not kill the user's
+   session. If the attach fails, the script prints guidance.
 
    **Option B (fallback) — System browser:**
    ```
@@ -39,7 +49,7 @@ Before reading the form, open the job's apply URL(s) in Chrome so they are ready
    ```
    Repeat per URL. Works without CDP, but afterwards no form automation is possible on those tabs.
 
-   > **Once setup:** after the desktop icon change, restart Chrome **one time** so the debug port takes effect. Every launch afterwards has CDP enabled automatically.
+   > **One-time setup:** launch Brave once with the debug port so CDP takes effect. Every launch afterwards can reuse the session.
 
 3. Confirm the tab(s) loaded and the application form is visible before proceeding.
 
@@ -47,9 +57,9 @@ Before reading the form, open the job's apply URL(s) in Chrome so they are ready
 
 ## Step 1 — Detect the Job
 
-**With Playwright:** Take snapshot of the active page. Read title, URL, and visible content.
+**With the CDP-attached Brave tab:** Take a snapshot of the active page. Read title, URL, and visible content.
 
-**Without Playwright:** Ask the candidate to:
+**Without browser access:** Ask the candidate to:
 - Share a screenshot of the form (Read tool reads images)
 - Or paste the form questions as text
 - Or name company + role so we can search for it
@@ -68,7 +78,9 @@ If the role on screen differs from the evaluated one:
 - **Alert the candidate**: "The role has changed from [X] to [Y]. Do you want me to re-evaluate or adapt the answers to the new title?"
 - **If adapting**: Adjust the answers to the new role without re-evaluating
 - **If re-evaluating**: Run full A-F evaluation, update report, regenerate Section G
-- **Update tracker**: Change role title in applications.md if applicable
+- **Update tracker**: If the title changed, add a corrective 9-column TSV row to
+  `batch/tracker-additions/` and run `node scripts/merge-tracker.mjs`. Never edit
+  `data/applications.md` directly.
 
 ## Step 4 — Analyze Form Questions
 
@@ -120,7 +132,8 @@ Notes:
 ## Step 6 — Post-apply (optional)
 
 If the candidate confirms they submitted the application:
-1. Update status in `applications.md` from "Evaluated" to "Applied"
+1. Write a 9-column TSV row (`status=Applied`) to `batch/tracker-additions/` and
+   run `node scripts/merge-tracker.mjs` — never hand-edit `data/applications.md`.
 2. Update Section G of the report with the final answers
 3. Suggest next step: `/career-ops contacto` for LinkedIn outreach
 
