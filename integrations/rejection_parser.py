@@ -17,81 +17,30 @@ Usage:
 """
 
 import argparse
-import csv
 import datetime
-import re
 from pathlib import Path
-from typing import Optional
+
+from gmail_agent.burn_list import (
+    BURN_COOLDOWN_MONTHS,
+    get_burned_companies,
+    load_burn_list as _load_burn_list,
+    normalize_company,
+    save_burn_list as _save_burn_list,
+)
 
 GERMANY_ROOT = Path(__file__).resolve().parent.parent
 DE_APPS_MD = GERMANY_ROOT / "data" / "applications.md"
 DE_BURN_LIST = GERMANY_ROOT / "data" / "burn-list.tsv"
-BURN_COOLDOWN_MONTHS = 6
 
 
-def normalize_company(name: str) -> str:
-    """Strip legal suffixes for fuzzy matching.
-
-    Args:
-        name: Raw company name.
-
-    Returns:
-        Cleaned lowercase name.
-    """
-    name = re.sub(
-        r"(?i)\b(gmbh|inc\.?|llc|corp|group|ag|ltd\.?|se|kg|e\.v\.)\b",
-        "",
-        name,
-    )
-    return re.sub(r"[,.()\-]+$", "", name).strip().lower()
-
-
+# Local aliases keep the module's old import surface while the shared
+# helpers in gmail_agent.burn_list are the single source of truth.
 def load_burn_list() -> list[dict]:
-    """Load existing burn list.
-
-    Returns:
-        List of burn list entries as dicts.
-    """
-    if not DE_BURN_LIST.exists():
-        return []
-
-    with open(DE_BURN_LIST, "r", encoding="utf-8") as f:
-        return list(csv.DictReader(f, delimiter="\t"))
+    return _load_burn_list(DE_BURN_LIST)
 
 
 def save_burn_list(entries: list[dict]) -> None:
-    """Write burn list to TSV.
-
-    Args:
-        entries: Burn list entries.
-    """
-    fieldnames = [
-        "company",
-        "rejection_date",
-        "role",
-        "reason",
-        "earliest_reapply",
-    ]
-    with open(DE_BURN_LIST, "w", encoding="utf-8", newline="") as f:
-        writer = csv.DictWriter(f, fieldnames=fieldnames, delimiter="\t")
-        writer.writeheader()
-        for entry in entries:
-            writer.writerow(entry)
-
-
-def get_burned_companies(burn_list: list[dict]) -> set[str]:
-    """Get normalized set of burned company names.
-
-    Args:
-        burn_list: Current burn list.
-
-    Returns:
-        Set of normalized company names.
-    """
-    return {
-        normalize_company(e.get("company", ""))
-        for e in burn_list
-    }
+    _save_burn_list(entries, DE_BURN_LIST)
 
 
 def parse_rejections_from_tracker() -> list[dict]:

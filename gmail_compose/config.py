@@ -4,10 +4,17 @@ Env-compatible with the existing sync engine: the same variables the current
 integration honors — ``GMAIL_CREDS_PATH``, ``GMAIL_TOKEN_PATH`` — keep working
 unchanged. Scope is overridden to the compose scope (drafting), not the
 read-only scope used by the sync engine.
+
+The compose token defaults to ``token-compose.json`` — deliberately NOT the
+``token.json`` used by ``gmail_agent`` (read-only scope). Sharing one file
+between two different scope sets means whichever flow writes last revokes
+the other's credentials. ``warn_on_token_scope_collision`` detects that
+misconfiguration at startup.
 """
 
 from __future__ import annotations
 
+import warnings
 from pathlib import Path
 
 from pydantic import AliasChoices, Field, model_validator
@@ -32,9 +39,13 @@ class Settings(BaseSettings):
         description="Path to the Google Cloud OAuth 2.0 client secrets JSON.",
     )
     token_path: Path = Field(
-        default=Path(__file__).resolve().parent.parent / "token.json",
+        default=Path(__file__).resolve().parent.parent / "token-compose.json",
         validation_alias=AliasChoices("GMAIL_TOKEN_PATH", "TOKEN_PATH"),
-        description="Path where the OAuth token JSON is persisted.",
+        description=(
+            "Path where the OAuth token JSON is persisted. MUST differ from "
+            "the gmail_agent read-only token (token.json) because the scopes "
+            "are different."
+        ),
     )
     scopes: list[str] = Field(
         default=["https://www.googleapis.com/auth/gmail.compose"],
@@ -68,3 +79,45 @@ def get_settings() -> Settings:
     time, so callers must ensure env vars are set before constructing.
     """
     return Settings()
+
+
+READONLY_SCOPE = "https://www.googleapis.com/auth/gmail.readonly"
+
+
+def token_scope_warnings(settings: Settings | None = None) -> list[str]:
+    """Return startup warnings for token/scope misconfiguration.
+
+    Two problems are detected:
+      * the compose token file is the same path as the read-only sync token;
+      * the compose settings request the read-only scope (drafting will fail).
+    """
+    settings = settings or get_settings()
+    warnings_found: list[str] = []
+
+    try:
+        from gmail_agent.config import get_settings as get_agent_settings
+
+        agent_token = Path(get_agent_settings().token_path)
+    except Exception:  # pragma: no cover - settings import is local and stable
+        agent_token = Path(__file__).resolve().parent.parent / "token.json"
+
+    if settings.token_path.resolve() == agent_token.resolve():
+        warnings_found.append(
+            "gmail_compose and gmail_agent share the same OAuth token file "
+            f"({settings.token_path}) but request different scopes "
+            "(compose vs readonly). Set GMAIL_TOKEN_PATH to a distinct file "
+            "(e.g. token-compose.json) or one flow will invalidate the other."
+        )
+    if READONLY_SCOPE in settings.scopes:
+        warnings_found.append(
+            "gmail_compose is configured with the gmail.readonly scope; "
+            "draft creation requires gmail.compose."
+        )
+    return warnings_found
+
+
+def warn_on_token_scope_collision(settings: Settings | None = None) -> None:
+    """Emit ``RuntimeWarning`` for each token/scope problem at startup."""
+    for message in token_scope_warnings(settings):
+        warnings.warn(message, RuntimeWarning, stacklevel=2)
+

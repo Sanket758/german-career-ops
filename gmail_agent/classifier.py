@@ -154,17 +154,46 @@ _RULE_CATALOG: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
 _WORD_RE = re.compile(r"[a-zäöüß\-']+|\d+")
 
 
-def _count_signal_hits(text: str, words: tuple[str, ...]) -> int:
-    """Count distinct catalog phrases/words present in the text.
+def _normalize_catalog(
+    catalog: dict[str, tuple[tuple[str, ...], tuple[str, ...]]]
+) -> dict[str, tuple[tuple[str, ...], tuple[str, ...]]]:
+    """Lowercase and de-duplicate every phrase in the keyword catalog.
 
-    Exact phrase ("we are pleased to offer") and bare-word signals both
-    count once each; a phrase containing a bare word counts only the
-    phrase, so "pleased to offer" does not double-count with "offer".
+    The raw catalog contains title-cased long phrases (which could never
+    match the lowercased email text) and exact duplicates — notably
+    ``pleased to offer`` and ``offer letter`` appear twice in OFFER, so a
+    two-phrase email used to score four hits and jump straight to auto
+    confidence. Normalizing once at import keeps rule scoring honest.
+    """
+    normalized: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {}
+    for event, (en_words, de_words) in catalog.items():
+        normalized[event] = (
+            tuple(dict.fromkeys(p.strip().lower() for p in en_words if p.strip())),
+            tuple(dict.fromkeys(p.strip().lower() for p in de_words if p.strip())),
+        )
+    return normalized
+
+
+_LOWER_CATALOG = _normalize_catalog(_RULE_CATALOG)
+
+
+def _count_signal_hits(text: str, words: tuple[str, ...]) -> int:
+    """Count distinct catalog phrases present in the lowercased text.
+
+    Phrases are already lowercased and exact-duplicate-free in
+    ``_LOWER_CATALOG``; de-duplicate again here (cheap, defensive) so any
+    caller passing a raw tuple cannot inflate the score by repeating a
+    phrase. A long phrase and a short substring inside it are distinct
+    signals (e.g. "unfortunately" + "unfortunately we") and each counts
+    once — that is intentional, rich evidence, not a repeated-word error.
     """
     lowered = text.lower()
+    seen: set[str] = set()
     hits = 0
     for phrase in words:
-        if phrase.strip() in lowered:
+        key = phrase.strip().lower()
+        if key and key not in seen and key in lowered:
+            seen.add(key)
             hits += 1
     return hits
 
@@ -184,7 +213,14 @@ def rule_score(email: NormalizedEmail) -> tuple[str, float, str]:
         return "NONE", 0.0, "empty body/subject"
 
     best: tuple[str, int, float] = ("NONE", 0, 0.0)
-    for event, (en_words, de_words) in _RULE_CATALOG.items():
+    # EVENT_TYPES is ordered most-specific first. Walking it (instead of a
+    # dict's insertion order) makes ties explicit and deterministic: on an
+    # equal hit count the earlier, more specific event wins because we only
+    # replace ``best`` on a strictly greater score.
+    for event in EVENT_TYPES:
+        if event not in _LOWER_CATALOG:
+            continue
+        en_words, de_words = _LOWER_CATALOG[event]
         hits = _count_signal_hits(corpus, en_words + de_words)
         if hits > best[1]:
             # Confidence scales to 0.97 with 4+ distinct hits, holding
