@@ -1,7 +1,7 @@
 {
   "name": "career-ops",
   "version": "1.0.0",
-  "description": "AI-powered job search pipeline built on Claude Code",
+  "description": "AI-powered job search pipeline for OpenCode (Claude Code and Gemini CLI also supported)",
   "scripts": {
     "doctor": "node scripts/doctor.mjs",
     "verify": "node scripts/verify-pipeline.mjs",
@@ -15,6 +15,7 @@
     "liveness": "node scripts/check-liveness.mjs",
     "scan": "node scripts/scan.mjs",
     "scan:loop": "node scripts/scan-loop.mjs",
+    "workflow": "node scripts/workflow-orchestrator.mjs",
     "github:inventory": "node scripts/create-github-inventory.mjs",
     "cover-letter": "node scripts/generate-cover-letter-pdf.mjs",
     "cover-letters": "node scripts/generate-cover-letter-pdf.mjs --all",

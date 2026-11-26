@@ -1,0 +1,178 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import {
+  slugify,
+  parseInbox,
+  parseScore,
+  parseTrackerRows,
+  allocateIds,
+  artifactNames,
+  makeFitGates,
+  classifyFit,
+  classifySeniority,
+  parseLivenessOutput,
+  humanizerBlocked,
+  hasProseApproval,
+  selectCvVariant,
+  parsePdfInfo,
+  parseSyncCheck,
+  diffVerify,
+  buildTsvRow,
+  finalizeLine,
+  evaluateReadiness,
+} from './lib/workflow-core.mjs';
+
+const root = resolve(import.meta.dirname, '..');
+
+test('parseInbox handles Pendientes, bare URLs, error lines and processed lines', () => {
+  const text = `
+## Pendientes
+- [ ] https://jobs.example.com/1 | Acme | AI Engineer
+- [ ] https://jobs.example.com/2
+- [!] https://jobs.example.com/3 — Error: login required
+- [ ] https://jobs.example.com/4 | UNRESOLVED — no ATS API evidence
+
+## Processed
+- [x] #143 | https://jobs.example.com/0 | Done Co | Engineer | 4.2/5 | PDF ✅
+`;
+  const items = parseInbox(text);
+  assert.equal(items.filter((i) => i.state === 'pending').length, 3);
+  assert.equal(items.filter((i) => i.state === 'error').length, 1);
+  assert.equal(items.find((i) => i.url.endsWith('/1')).company, 'Acme');
+  assert.equal(items.find((i) => i.url.endsWith('/1')).role, 'AI Engineer');
+  assert.equal(items.find((i) => i.url.endsWith('/2')).company, '');
+  assert.equal(items.find((i) => i.url.endsWith('/3')).state, 'error');
+  assert.equal(items.find((i) => i.url.endsWith('/4')).company, '');
+  assert.equal(items.find((i) => i.url.endsWith('/0')).state, 'processed');
+});
+
+test('parseInbox reads the real pipeline file without crashing', () => {
+  const items = parseInbox(readFileSync(resolve(root, 'data/pipeline.md'), 'utf8'));
+  const pending = items.filter((i) => i.state === 'pending' || i.state === 'error');
+  assert.ok(pending.length > 0, 'real inbox has pending items');
+  assert.ok(pending.every((i) => /^https?:\/\//.test(i.url)));
+});
+
+test('parseScore reads the report header format', () => {
+  const report = readFileSync(resolve(root, 'reports/125-flink-2026-10-30.md'), 'utf8');
+  assert.equal(parseScore(report), 3.8);
+  assert.equal(parseScore('no score here'), null);
+});
+
+test('parseTrackerRows and allocateIds avoid collisions', () => {
+  const rows = parseTrackerRows(readFileSync(resolve(root, 'data/applications.md'), 'utf8'));
+  assert.ok(rows.length > 0);
+  const max = Math.max(...rows.map((r) => r.num), 0);
+  const ids = allocateIds(max, 3);
+  assert.deepEqual(ids, [max + 1, max + 2, max + 3]);
+  assert.equal(new Set(ids).size, 3);
+});
+
+test('artifactNames are distinct and conventional', () => {
+  const names = artifactNames('E-work SPA', '2026-11-26');
+  assert.equal(names.cvPdf, 'output/cv-e-work-spa-2026-11-26.pdf');
+  assert.equal(names.letterPdf, 'output/cover-letter-e-work-spa-2026-11-26.pdf');
+  assert.notEqual(names.cvPdf, names.letterPdf);
+  assert.equal(slugify('A/B Corp!'), 'a-b-corp');
+});
+
+test('classifyFit uses the shared filters and never silently skips missing data', () => {
+  const gates = makeFitGates({
+    title_filter: {
+      positive: ['AI', 'Software Engineer', 'Data Scientist'],
+      negative: ['Senior', 'Manager', 'Lead'],
+      role: ['Engineer', 'Scientist'],
+    },
+    location_filter: {
+      positive: ['Berlin', 'Germany', 'Remote'],
+      negative: ['US', 'Porto'],
+    },
+  });
+  assert.equal(classifyFit({ role: 'Senior AI Engineer', location: 'Berlin' }, gates).reason, 'title');
+  assert.equal(classifyFit({ role: 'AI Engineer', location: 'Porto' }, gates).reason, 'location');
+  assert.equal(classifyFit({ role: 'AI Engineer Porto', location: 'Berlin' }, gates).reason, 'location-in-title');
+  assert.equal(classifyFit({ role: 'AI Engineer' }, gates).reason, 'location-missing');
+  assert.equal(classifyFit({ role: '' }, gates).reason, 'role-unknown');
+  assert.equal(classifyFit({ role: 'AI Engineer', location: 'Berlin' }, gates).status, 'pass');
+  assert.equal(classifySeniority('Senior AI Engineer').status, 'skip');
+  assert.equal(classifySeniority('Principal Data Scientist').status, 'skip');
+  assert.equal(classifySeniority('AI Engineer (Junior / Mid-Level)').status, 'pass');
+  assert.equal(classifySeniority('Member of Technical Staff, ML Research').status, 'pass');
+});
+
+test('parseLivenessOutput, humanizerBlocked and prose approval', () => {
+  const out = `Checking 2 URL(s)...\n✅ active     https://x/1\n❌ expired    https://x/2\n           pattern matched: expired\n`;
+  assert.deepEqual(parseLivenessOutput(out), {
+    'https://x/1': 'active',
+    'https://x/2': 'expired',
+  });
+  assert.equal(humanizerBlocked('403 Attention Required! | Cloudflare'), true);
+  assert.equal(humanizerBlocked('Humanized 3 chunks'), false);
+  assert.equal(hasProseApproval('body\n<!-- humanized: 2026-11-26 -->'), true);
+  assert.equal(hasProseApproval('body'), false);
+});
+
+test('selectCvVariant picks ATS-gated variants, never guesses', () => {
+  const variants = [
+    '/pdfs/Sanket_Gadge_AI_Engineer.pdf',
+    '/pdfs/Sanket_Gadge_Computer_Vision.pdf',
+    '/pdfs/Sanket_Gadge_Python_Engineer.pdf',
+  ];
+  assert.match(selectCvVariant('Computer Vision Engineer', variants).path, /Computer_Vision/);
+  assert.match(selectCvVariant('Python Engineer', variants).path, /Python/);
+  assert.equal(selectCvVariant('Data Engineer', variants).path, null);
+});
+
+test('poppler / sync / verify parsers', () => {
+  assert.equal(parsePdfInfo('Title: x\nPages:           1\n'), 1);
+  assert.equal(parsePdfInfo('no pdfinfo'), null);
+  assert.equal(parseSyncCheck('All checks passed.').clean, true);
+  assert.equal(parseSyncCheck('WARN: article-digest.md is old').clean, false);
+
+  const baseline = '📊 Pipeline Health: 48 errors, 2 warnings';
+  assert.equal(diffVerify(baseline, '📊 Pipeline Health: 48 errors, 2 warnings').ok, true);
+  assert.equal(diffVerify(baseline, '📊 Pipeline Health: 50 errors, 2 warnings').ok, false);
+});
+
+test('buildTsvRow, finalizeLine and evaluateReadiness', () => {
+  const row = buildTsvRow({
+    id: 185,
+    date: '2026-11-26',
+    company: 'Acme',
+    role: 'AI Engineer',
+    score: '3.8/5',
+    report: 'reports/185-acme-2026-11-26.md',
+    cvPdf: 'output/cv-acme-2026-11-26.pdf',
+    notes: 'workflow run smoke',
+  });
+  const cols = row.split('\t');
+  assert.equal(cols.length, 9);
+  assert.equal(cols[4], 'Evaluated');
+  assert.equal(cols[7], '[185](reports/185-acme-2026-11-26.md)');
+
+  const line = finalizeLine({
+    url: 'https://x/job/1', company: 'Acme', role: 'AI Engineer',
+    score: 3.8, report: 'reports/185-acme-2026-11-26.md',
+    cvPdf: 'output/cv-acme-2026-11-26.pdf', letterPdf: 'output/cover-letter-acme-2026-11-26.pdf',
+  });
+  assert.match(line, /^- \[x\] #185 \| https:\/\/x\/job\/1 \| Acme \| AI Engineer \| 3.8\/5 \| PDF ✅$/);
+
+  const facts = {
+    reportExists: true, score: 3.8, minScore: 3.0,
+    expired: false, fit: { status: 'pass', reason: 'fit-ok' }, clearanceRequired: false,
+    proseApproved: true, styleTagged: true,
+    cvPdf: { exists: true, pages: 2, hasText: true },
+    maxCvPages: 2,
+    letterPdf: { exists: true, pages: 1, hasText: true },
+    distinctNames: true, syncClean: true, verifyDeltaOk: true,
+    stagedRow: true, mergeOk: true,
+  };
+  assert.deepEqual(evaluateReadiness(facts), { verdict: 'READY', reasons: [] });
+  assert.equal(evaluateReadiness({ ...facts, cvPdf: { exists: true, pages: 3, hasText: true } }).reasons.includes('cv-pdf-too-many-pages'), true);
+  const blocked = evaluateReadiness({ ...facts, score: 2.5, proseApproved: false });
+  assert.equal(blocked.verdict, 'BLOCKED');
+  assert.ok(blocked.reasons.includes('score-below-3'));
+  assert.ok(blocked.reasons.includes('prose-not-approved'));
+});
