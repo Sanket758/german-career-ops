@@ -592,3 +592,32 @@ def save_application(
     finally:
         _close_if_owned(conn, owns)
     return application_id
+
+
+def get_application_id_for_thread(
+    thread_id: str, conn: sqlite3.Connection | None = None
+) -> str | None:
+    """Return the single application a conversation is already linked to.
+
+    Only ``MATCH`` events count: a ``REVIEW`` event may point at a tentative
+    candidate the engine deliberately refused to transition. Returns None
+    when the thread has no link, or links to more than one application —
+    the engine then falls back to its own matching instead of guessing.
+    """
+    owns = conn is None
+    if owns:
+        conn = _default_conn()
+    try:
+        rows = conn.execute(
+            "SELECT DISTINCT ae.application_id FROM application_events ae "
+            "JOIN gmail_messages gm ON gm.gmail_message_id = ae.gmail_message_id "
+            "WHERE gm.thread_id = ? AND ae.event_type = ?",
+            (thread_id, MATCH_EVENT_TYPE),
+        ).fetchall()
+    except sqlite3.Error as exc:
+        raise StoreError(f"failed to read thread {thread_id!r}: {exc}") from exc
+    finally:
+        _close_if_owned(conn, owns)
+    if len(rows) == 1:
+        return str(rows[0]["application_id"])
+    return None

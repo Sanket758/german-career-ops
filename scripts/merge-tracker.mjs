@@ -84,6 +84,10 @@ function extractReportNum(reportStr) {
   return m ? parseInt(m[1]) : null;
 }
 
+function extractLinkedInJobId(notes) {
+  return String(notes || '').match(/\bjobId=(\d+)\b/i)?.[1] || null;
+}
+
 function parseScore(s) {
   const m = s.replace(/\*\*/g, '').match(/([\d.]+)/);
   return m ? parseFloat(m[1]) : 0;
@@ -263,6 +267,9 @@ for (const file of tsvFiles) {
     const normCompany = normalizeCompany(addition.company);
     duplicate = existingApps.find(app => {
       if (normalizeCompany(app.company) !== normCompany) return false;
+      const existingJobId = extractLinkedInJobId(app.notes);
+      const additionJobId = extractLinkedInJobId(addition.notes);
+      if (existingJobId && additionJobId && existingJobId !== additionJobId) return false;
       return roleFuzzyMatch(addition.role, app.role);
     });
   }

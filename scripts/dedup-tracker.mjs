@@ -74,6 +74,18 @@ function roleMatch(a, b) {
   return overlap.length >= 2;
 }
 
+function linkedinJobId(notes) {
+  return String(notes || '').match(/\bjobId=(\d+)\b/i)?.[1] || null;
+}
+
+function samePosting(a, b) {
+  const idA = linkedinJobId(a.notes);
+  const idB = linkedinJobId(b.notes);
+  // Similar role names from distinct LinkedIn listings are separate applications.
+  if (idA && idB && idA !== idB) return false;
+  return roleMatch(a.role, b.role);
+}
+
 function parseScore(s) {
   const m = s.replace(/\*\*/g, '').match(/([\d.]+)/);
   return m ? parseFloat(m[1]) : 0;
@@ -145,7 +157,7 @@ for (const [company, companyEntries] of groups) {
 
     for (let j = i + 1; j < companyEntries.length; j++) {
       if (processed.has(j)) continue;
-      if (roleMatch(companyEntries[i].role, companyEntries[j].role)) {
+      if (samePosting(companyEntries[i], companyEntries[j])) {
         cluster.push(companyEntries[j]);
         processed.add(j);
       }

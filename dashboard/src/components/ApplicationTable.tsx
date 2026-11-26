@@ -308,7 +308,9 @@ export function ApplicationTable({
               </tr>
             ) : (
               filteredApps.map((app) => {
-                const meta = STATUS_META[app.status];
+                // Defensive: a hand-edited tracker can carry a status outside
+                // the canonical set — fall back instead of crashing the view.
+                const meta = STATUS_META[app.status] ?? STATUS_META.Evaluated;
                 return (
                   <tr
                     key={app.id}

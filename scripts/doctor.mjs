@@ -8,6 +8,7 @@
 import { existsSync, mkdirSync, readdirSync } from 'fs';
 import { join, dirname } from 'path';
 import { fileURLToPath } from 'url';
+import { loadResumeSource } from './resume-source.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const projectRoot = join(__dirname, '..');
@@ -62,18 +63,27 @@ async function checkPlaywright() {
   }
 }
 
-function checkCv() {
-  if (existsSync(join(projectRoot, 'cv.md'))) {
-    return { pass: true, label: 'cv.md found' };
+function checkResumeSource() {
+  try {
+    const source = loadResumeSource();
+    if (existsSync(source.textPath) && existsSync(source.pdfPath)) {
+      return { pass: true, label: 'Configured master CV found' };
+    }
+    return {
+      pass: false,
+      label: 'Configured master CV incomplete',
+      fix: `Run the external CV verifier: ${source.verifyCommand}`,
+    };
+  } catch (error) {
+    return {
+      pass: false,
+      label: 'External resume source unavailable',
+      fix: [
+        'Copy config/resume-source.example.yml to config/resume-source.yml',
+        error.message,
+      ],
+    };
   }
-  return {
-    pass: false,
-    label: 'cv.md not found',
-    fix: [
-      'Create cv.md in the project root with your CV in markdown',
-      'See examples/ for reference CVs',
-    ],
-  };
 }
 
 function checkProfile() {
@@ -104,34 +114,6 @@ function checkPortals() {
   };
 }
 
-function checkFonts() {
-  const fontsDir = join(projectRoot, 'fonts');
-  if (!existsSync(fontsDir)) {
-    return {
-      pass: false,
-      label: 'fonts/ directory not found',
-      fix: 'The fonts/ directory is required for PDF generation',
-    };
-  }
-  try {
-    const files = readdirSync(fontsDir);
-    if (files.length === 0) {
-      return {
-        pass: false,
-        label: 'fonts/ directory is empty',
-        fix: 'The fonts/ directory must contain font files for PDF generation',
-      };
-    }
-  } catch {
-    return {
-      pass: false,
-      label: 'fonts/ directory not readable',
-      fix: 'Check permissions on the fonts/ directory',
-    };
-  }
-  return { pass: true, label: 'Fonts directory ready' };
-}
-
 function checkAutoDir(name) {
   const dirPath = join(projectRoot, name);
   if (existsSync(dirPath)) {
@@ -157,10 +139,9 @@ async function main() {
     checkNodeVersion(),
     checkDependencies(),
     await checkPlaywright(),
-    checkCv(),
+    checkResumeSource(),
     checkProfile(),
     checkPortals(),
-    checkFonts(),
     checkAutoDir('data'),
     checkAutoDir('output'),
     checkAutoDir('reports'),

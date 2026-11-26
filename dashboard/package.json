@@ -8,7 +8,10 @@
     "build": "vite build",
     "preview": "vite preview",
     "start": "node server/api.mjs",
-    "dev:all": "concurrently --kill-others-on-fail -n api,ui -c cyan,green \"node server/api.mjs\" \"vite\""
+    "dev:all": "concurrently --kill-others-on-fail -n api,ui -c cyan,green \"node server/api.mjs\" \"vite\"",
+    "test:e2e": "playwright test",
+    "test:e2e:headed": "playwright test --headed",
+    "test:e2e:report": "playwright show-report e2e/artifacts/html-report"
   },
   "dependencies": {
     "clsx": "2.1.1",
@@ -21,6 +24,7 @@
     "tailwind-merge": "3.4.0"
   },
   "devDependencies": {
+    "@playwright/test": "^1.62.1",
     "@tailwindcss/vite": "4.1.17",
     "@types/node": "22.19.17",
     "@types/react": "19.2.7",

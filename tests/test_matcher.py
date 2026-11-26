@@ -193,3 +193,55 @@ def test_match_confidence_boundaries():
     assert result is not None
     assert 0.0 <= result.confidence <= 1.0
     assert result.evidence  # non-empty evidence string
+
+# ── Same company, several roles ──────────────────────────────────────
+
+
+def test_same_company_two_roles_role_in_subject_picks_right_one():
+    """A rejection naming the role must land on that role, not its sibling."""
+    email = _email(
+        sender="Acme Recruiting <jobs@acme.de>",
+        subject="Your application for Working Student Data Engineering",
+        body="Unfortunately we will not proceed.",
+    )
+    apps = _apps(
+        _app(application_id="r1", company="Acme", position="Working Student Data Engineering"),
+        _app(application_id="r2", company="Acme", position="Senior Backend Engineer"),
+    )
+    result = match_email(email, apps)
+    assert result is not None
+    assert result.application_id == "r1"
+    assert result.ambiguous is False
+
+
+def test_same_company_two_roles_no_role_evidence_is_ambiguous():
+    email = _email(
+        sender="Acme Recruiting <jobs@acme.de>",
+        subject="Update on your application",
+        body="We received your documents.",
+    )
+    apps = _apps(
+        _app(application_id="r1", company="Acme", position="Working Student Data Engineering"),
+        _app(application_id="r2", company="Acme", position="Senior Backend Engineer"),
+    )
+    result = match_email(email, apps)
+    assert result is not None
+    assert result.ambiguous is True
+    assert result.confidence <= 0.6
+    assert "ambiguous" in result.evidence
+
+
+def test_same_company_role_in_body_breaks_tie():
+    email = _email(
+        sender="no-reply@some-ats.io",
+        subject="Status update",
+        body="Your application for the Senior Backend Engineer role at Acme moved forward.",
+    )
+    apps = _apps(
+        _app(application_id="r1", company="Acme", position="Working Student Data Engineering"),
+        _app(application_id="r2", company="Acme", position="Senior Backend Engineer"),
+    )
+    result = match_email(email, apps)
+    assert result is not None
+    assert result.application_id == "r2"
+    assert result.ambiguous is False

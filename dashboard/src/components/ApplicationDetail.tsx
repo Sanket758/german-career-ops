@@ -214,7 +214,7 @@ export function ApplicationDetail({ application: app, onClose, onStatusChange }:
     setClState({ loading: false, result: href || undefined });
   };
 
-  const meta = STATUS_META[status];
+  const meta = STATUS_META[status] ?? STATUS_META.Evaluated;
   const hasJobUrl = Boolean(app.jobUrl);
   const hasPdf = Boolean(app.pdf) && app.pdf !== '❌';
   const hasReport = Boolean(app.report) && app.report !== 'N/A' && app.report !== '';

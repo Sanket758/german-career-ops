@@ -126,10 +126,10 @@ const job = (over = {}) => ({
   const r = planScan({
     ...mkBase(),
     jobs: [
-      job({ url: 'u1', title: 'Old ML Engineer', date: '2026-10-14' }),
-      job({ url: 'u2', title: 'Undated ML Engineer', date: null }),
-      job({ url: 'u3', title: 'New ML Engineer', date: '2026-10-19' }),
-      job({ url: 'u4', title: 'Mid ML Engineer', date: '2026-10-17' }),
+      job({ url: 'https://x/jobs/1', title: 'Old ML Engineer', date: '2026-10-14' }),
+      job({ url: 'https://x/jobs/2', title: 'Undated ML Engineer', date: null }),
+      job({ url: 'https://x/jobs/3', title: 'New ML Engineer', date: '2026-10-19' }),
+      job({ url: 'https://x/jobs/4', title: 'Mid ML Engineer', date: '2026-10-17' }),
     ],
   });
   const titles = r.accepted.map(j => j.title);
@@ -154,6 +154,15 @@ const job = (over = {}) => ({
   const r = planScan({ ...mkBase(), jobs: [job({ title: '' })] });
   check(r.accepted.length === 0, 'role with an empty title is rejected');
   check(r.rejected[0]?.reason === 'title', 'rejection reason is title', r.rejected[0]?.reason);
+}
+
+// 14. URL contract — no URL, no pipeline entry
+{
+  const missing = planScan({ ...mkBase(), jobs: [job({ url: '' })] });
+  check(missing.accepted.length === 0, 'role without a URL is rejected');
+  check(missing.rejected[0]?.reason === 'url', 'rejection reason is url', missing.rejected[0]?.reason);
+  const invalid = planScan({ ...mkBase(), jobs: [job({ url: 'not-a-url' })] });
+  check(invalid.accepted.length === 0, 'role with a non-http URL is rejected');
 }
 
 console.log(fail === 0 ? '\nAll cases pass' : `\n${fail} FAILURES`);

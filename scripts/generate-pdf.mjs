@@ -1,5 +1,5 @@
 /**
- * generate-pdf.mjs — German-compliant PDF generator with consistent page output.
+ * generate-pdf.mjs — Legacy renderer retained only for cover letters.
  *
  * Usage:
  *   node scripts/generate-pdf.mjs <input-html> <output-pdf> [--max-pages=1] [--type=cv|cover-letter] [--photo=PATH|none|default]
@@ -289,6 +289,12 @@ async function renderPDF(htmlContent, outputPath, inputDir) {
 
 async function main() {
   const { inputPath, outputPath, photoPath, maxPages, type } = parseArgs(process.argv.slice(2));
+
+  if (type === 'cv') {
+    console.error('CV generation is disabled in career-ops.');
+    console.error('Use the bundled resume builder or the user-owned source configured in config/resume-source.yml.');
+    process.exit(2);
+  }
 
   const absInput  = path.isAbsolute(inputPath)  ? inputPath  : path.join(process.cwd(), inputPath);
   const absOutput = path.isAbsolute(outputPath) ? outputPath : path.join(process.cwd(), outputPath);

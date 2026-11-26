@@ -123,7 +123,7 @@ try {
 
 if (!QUICK) {
   console.log('\n4. Dashboard build');
-  const goBuild = run('go build -o /tmp/career-dashboard-test . 2>&1', { cwd: join(ROOT, 'dashboard') });
+  const goBuild = run('npm run build 2>&1', { cwd: join(ROOT, 'dashboard') });
   if (goBuild !== null) {
     pass('Dashboard compiles');
   } else {

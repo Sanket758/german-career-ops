@@ -5,8 +5,21 @@
  * decide what is kept and record why everything else was dropped. No I/O,
  * no side effects: the same input always gives the same output.
  *
- * Rejection reasons: 'title' | 'location' | 'too_old' | 'dup'
+ * Rejection reasons: 'title' | 'location' | 'too_old' | 'dup' | 'url'
+ *
+ * URL contract: a job without a valid http(s) posting URL is never accepted.
+ * The scanner must carry the source URL end-to-end; downstream never guesses
+ * URLs from titles (that produced false links in the 2026-11-26 test run).
  */
+
+export function isValidJobUrl(url) {
+  try {
+    const value = new URL(String(url || ''));
+    return ['http:', 'https:'].includes(value.protocol) && Boolean(value.hostname);
+  } catch {
+    return false;
+  }
+}
 
 function titleKey(company, title) {
   return `${String(company || '').trim().toLowerCase()}::${String(title || '').trim().toLowerCase()}`;
@@ -40,6 +53,11 @@ export function planScan(input) {
   for (const job of jobs) {
     if (!job || !job.title || !String(job.title).trim()) {
       rejected.push({ job, reason: 'title' });
+      continue;
+    }
+
+    if (!isValidJobUrl(job.url)) {
+      rejected.push({ job, reason: 'url' });
       continue;
     }
 

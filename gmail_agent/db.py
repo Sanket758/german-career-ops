@@ -54,6 +54,14 @@ CREATE TABLE IF NOT EXISTS gmail_state (
     watch_expiration     TEXT
 );
 
+CREATE TABLE IF NOT EXISTS imap_state (
+    account              TEXT PRIMARY KEY,
+    uidvalidity          INTEGER NOT NULL DEFAULT 0,
+    last_uid             INTEGER NOT NULL DEFAULT 0,
+    last_sync_at         TEXT,
+    last_successful_sync TEXT
+);
+
 CREATE INDEX IF NOT EXISTS idx_application_events_message
     ON application_events (gmail_message_id);
 CREATE INDEX IF NOT EXISTS idx_application_events_application

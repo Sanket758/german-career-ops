@@ -81,7 +81,7 @@ Identify ALL visible questions:
 
 Classify each question:
 - **Already answered in Section G** → adapt the existing answer
-- **New question** → generate answer from report + cv.md
+- **New question** → generate answer from report + the external master CV
 
 ## Step 5 — Generate Answers
 

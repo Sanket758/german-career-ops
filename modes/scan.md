@@ -5,6 +5,7 @@ Scans configured job portals, filters by title relevance, and adds new offers to
 ## Recommended Execution (Adaptive)
 
 - **For Cloud environments (Claude Code):** Run as a subagent to avoid consuming main context (`Agent(subagent_type="general-purpose")`).
+- **For OpenCode:** run the scan as a delegated subagent (`subagent` with `agent: "general"`) so the page state does not stay in the main context.
 - **For OpenCode or local models:** Run the scan sequentially and directly in the main thread. **Do not** try to launch subagents or parallelize, as these tools will fail or cause OOM (Out Of Memory) on local models.
 
 ## Configuration
