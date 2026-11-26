@@ -186,12 +186,13 @@ After detecting archetype, read `modes/_profile.md` for the user's specific fram
 
 ### URL Fetching — OpenCode Environment
 
-Browser tools are available via the opencode-browser plugin.
-For any job posting URL (especially LinkedIn, which blocks webfetch):
+Use the OpenCode browser tools against the logged-in Brave session over CDP
+`127.0.0.1:9222` (the current LinkedIn driver is `scripts/linkedin_apply_new_ui.mjs`).
+For any job posting URL (especially LinkedIn, which blocks WebFetch):
 
-1. Call `browser_navigate` with the URL
-2. Call `browser_query` with mode `page_text` to extract content
-3. Parse title + description + apply button presence
+1. Navigate to the URL with the browser tool and take a snapshot
+2. Extract the visible page text (title, description, apply button presence)
+3. Parse title + description + apply button presence; browser steps are sequential
 
 **NEVER use webfetch for LinkedIn, Greenhouse candidate-facing pages, or any login-walled portal.**
 
@@ -201,10 +202,10 @@ For any job posting URL (especially LinkedIn, which blocks webfetch):
 |------|-----|
 | WebSearch | Comp research, trends, company culture, LinkedIn contacts |
 | WebFetch | Fallback only for static public pages (docs, blogs) |
-| Browser | Job posting URLs (browser_navigate + browser_query/page_text). **NEVER 2+ agents with browser in parallel.** |
+| Browser | Job posting URLs (navigate + snapshot/text via Brave CDP `:9222`). **NEVER 2+ agents with browser in parallel.** |
 | Read | external master CV, _profile.md, article-digest.md |
-| Write | Temporary HTML for PDF, applications.md, reports .md |
-| Edit | Update tracker |
+| Write | Temporary HTML for PDF, TSVs in `batch/tracker-additions/`, reports .md |
+| Edit | Mode/report files — never `data/applications.md` (rule 9: TSV + `merge-tracker.mjs`) |
 | Canva MCP | Not used. Resume rendering is owned by the bundled resume builder. |
 | Bash | `bash build_resume.sh` |
 

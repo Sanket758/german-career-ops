@@ -15,35 +15,10 @@
 #   4. Adjust search_queries for your preferred job boards
 #   5. Set enabled: false on companies you don't care about
 
-# -- Location Priority --
-# TIER 1 (PRIMARY): German priority cities
-# TIER 2 (SECONDARY): International relocation targets
-# TIER 3 (RELOCATE): Asia/Remote/Other EU if good fit
-
-location_priority:
-  tier1:
-    - Berlin
-    - Munich
-    - Bavaria
-    - Dusseldorf
-    - Dortmund
-    - Essen
-  tier2:
-    - Luxembourg
-    - Switzerland
-    - UK
-    - Belgium
-    - Poland
-    - Netherlands
-  tier3:
-    - Seoul
-    - South Korea
-    - Japan
-    - remote
-    - Europe
-    - EU
-
 # -- Title filter --
+# Location is governed solely by location_filter below (Germany-only, 2026-11-26).
+# The former location_priority tier block was dead config and contradicted the
+# Germany-only gate; do not reintroduce international tiers.
 # The scanner uses these keywords to decide if a title is relevant.
 # At least 1 positive must match AND 0 negatives must match (case-insensitive).
 
@@ -169,18 +144,18 @@ title_filter:
     - "Shift Lead"
     - "Maintenance"
     - "Supply Chain"
-    # 2026-10-20: logistics + backend are out of scope for the daily scan.
+    # 2026-11-26: only logistics is out of scope. "Backend" / "Backend Engineer"
+    # must NOT be negative filters — Backend Engineer (Python) is a priority-1
+    # target in config/profile.yml:40 and modes/_profile.md:22-23.
     # NOTE: "Warehouse" is deliberately NOT excluded — warehouse computer
     # vision is inside the target area (shelf / picking / forklift vision).
     - "Logistics"
     - "Logistik"
-    - "Backend"
     - "Supervisor"
     - "Mechanical Engineer"
     - "Systems Engineer"
     - "Safety"
     - "Frontend"
-    - "Backend Engineer"
     # CODE RED 2026-08-05 — full-time ONLY. Auto-discard all part-time/student roles.
     - "Werkstudent"
     - "Working Student"
@@ -754,6 +729,30 @@ search_queries:
 # For Greenhouse companies, add api: field for faster structured JSON access.
 # priority: tier1 (Berlin/nearby), tier2 (Germany relocatable), tier3 (EU/Remote)
 
+# -- Discovery sources --
+# Aggregators that already index many startup career pages. Their rows go
+# through the same title/location/date filters and land in the same digest and
+# pipeline as a tracked career page.
+#
+# startupmap.one publishes its index over an unauthenticated API. Its own
+# `scrape_method` field shows where each row came from (ats:ashby,
+# ats:greenhouse, ats:personio, ats:recruitee, httpx, playwright) — the same
+# boards scripts/lib/ats-providers.mjs reads. This source gives the scanner the
+# German startup long tail without hand-listing companies below.
+startupmap_source:
+  enabled: true
+  # Filtered on the source's own job_country, before the title filter.
+  countries:
+    - Germany
+  # Payloads are ~11 MB (jobs) and ~3 MB (startups); re-fetch when older.
+  cache_hours: 6
+  # Drop rows the aggregator cannot attribute to a scraper. Those are where
+  # careers landing pages (/about-us, /karriere) arrive with a role title on
+  # them. Rows sharing one apply_url across several titles are dropped too.
+  require_provenance: true
+
+# -- Tracked companies --
+# Explicit career pages, scanned directly. Each needs a careers_url.
 tracked_companies:
 
   # =============================================

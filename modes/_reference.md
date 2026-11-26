@@ -44,7 +44,6 @@ When generating any German `Lebenslauf`, verify:
 
 | Role Type | Seniority | Berlin Range (EUR) | Munich/Stuttgart (+10-20%) |
 | --------- | --------- | ------------------ | -------------------------- |
-| Werkstudent AI/ML | Student | €14-25/hour | €16-28/hour |
 | ML Engineer | Junior (0-2yr) | €50,000-65,000 | €55,000-72,000 |
 | ML Engineer | Mid (2-5yr) | €65,000-85,000 | €72,000-95,000 |
 | CV Engineer | Junior-Mid | €55,000-80,000 | €60,000-88,000 |
@@ -57,19 +56,18 @@ When generating any German `Lebenslauf`, verify:
 | -------- | ------- | --------- |
 | Requires C1 / verhandlungssicheres Deutsch (user is B1) | -1.0 point | Do NOT auto-discard; score down and flag |
 | "Senior" / "Principal" title | -1.5 points | Level mismatch for junior-mid target |
-| On-site outside Germany | -1.5 points | Relocation possible, but outside the authorised work model |
+| On-site outside Germany | HARD GATE | Germany-only permit; exception only with explicit sponsorship (`profile.yml:154,160-162`) |
 | Defense/security role with Ü2/Ü3 clearance gate | BLOCKED | Typically requires German citizenship — human decision |
 | Werkstudent / internship / thesis-only | HARD GATE | Full-time only (CODE RED) |
 | Freelance / contractor-only | HARD GATE | Employment target only |
 | Employer visa sponsorship required | HARD GATE | §20 authorization exists without it |
 | Salary below €48K walk-away floor | -2.0 points | Also flag NOT Blue Card eligible if <€45,934.20 |
-| Role posted >90 days ago | -1.0 point | Likely already filled (legitimacy signal, not a score input) |
+| Role posted >90 days ago | legitimacy signal only | Block G input — never an arithmetic score adjustment |
 
 ## Benjamin Button Strategy
 
 Position the CV so the most relevant information for the target role appears first:
-- For Werkstudent: Lead with current MSc + thesis topic
-- For full-time: Lead with 4 years production ML experience
+- For full-time software/CV roles: Lead with production delivery and the German-retail CV thesis (facts from the master CV, never hardcoded here)
 - Always: Tailor the Profil/Summary section to mirror the JD's language
 
 ## Document Packet Requirements
@@ -87,8 +85,8 @@ German applications may require:
 | Resume | Best for | Language |
 | ------ | -------- | -------- |
 | Main technical CV | deeper technical English roles | English |
-| Werkstudent EN | English-language roles in Germany | English |
-| Werkstudent DE | German-language roles and DACH-style applications | German |
+| Python/Software variant | English-language full-time roles in Germany | English |
+| Computer Vision variant | German-language/DACH full-time CV roles | English (cover letter in JD language) |
 
 ## German Writing Style
 

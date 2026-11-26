@@ -13,6 +13,7 @@
 import { readFileSync, existsSync, statSync } from 'fs';
 import { join, dirname } from 'path';
 import { fileURLToPath } from 'url';
+import yaml from 'js-yaml';
 import { readResumeText } from './resume-source.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -34,15 +35,35 @@ const profilePath = join(projectRoot, 'config', 'profile.yml');
 if (!existsSync(profilePath)) {
   errors.push('config/profile.yml not found. Copy from config/profile.example.yml and fill in your details.');
 } else {
-  const profileContent = readFileSync(profilePath, 'utf-8');
-  const requiredFields = [
-    'full_name', 'email', 'location',
-    'date_of_birth', 'place_of_birth', 'nationality', 'street_address'
-  ];
-  for (const field of requiredFields) {
-    if (!profileContent.includes(field) || profileContent.includes(`"Jane Smith"`) || profileContent.includes(`[PLACEHOLDER]`)) {
-      warnings.push(`config/profile.yml may still have example or placeholder data. Check field: ${field}`);
-      break;
+  const rawProfile = readFileSync(profilePath, 'utf-8');
+  let profile;
+  try {
+    profile = yaml.load(rawProfile);
+  } catch (error) {
+    errors.push(`config/profile.yml is not valid YAML: ${error.message}`);
+  }
+  if (profile && typeof profile === 'object') {
+    // Field paths must match the real config/profile.yml schema, not the old
+    // example fields (date_of_birth / place_of_birth / nationality / street_address).
+    const requiredFields = [
+      'candidate.full_name', 'candidate.email', 'candidate.location',
+      'candidate.linkedin', 'candidate.github',
+      'location.country', 'location.visa_status',
+      'compensation.target_range', 'compensation.minimum',
+      'target_roles.declared_primary', 'hard_skips'
+    ];
+    const getField = (obj, dotted) => dotted.split('.').reduce(
+      (value, key) => (value && typeof value === 'object' ? value[key] : undefined),
+      obj
+    );
+    for (const field of requiredFields) {
+      const value = getField(profile, field);
+      if (value === undefined || value === null || (typeof value === 'string' && !value.trim())) {
+        warnings.push(`config/profile.yml is missing or empty: ${field}`);
+      }
+    }
+    if (/"Jane Smith"|\[PLACEHOLDER\]/.test(rawProfile)) {
+      warnings.push('config/profile.yml still contains example/placeholder data.');
     }
   }
 }

@@ -15,34 +15,72 @@
 
 | Datei | Pfad | Wann |
 |-------|------|------|
-| Master-CV | `config/resume-source.yml` -> eigene Resume-Daten | IMMER |
+| Master-CV | `config/resume-source.yml` -> `cv.md` (Text) + v6-PDF-Suite | IMMER |
 | article-digest.md | `article-digest.md` (falls vorhanden) | IMMER (detaillierte Proof Points) |
 | profile.yml | `config/profile.yml` | IMMER (Identität und Zielrollen) |
+| _profile.md | `modes/_profile.md` | IMMER (user-spezifische Archetypen, Narrative, Verhandlung) |
 
-**REGEL: Niemals Kennzahlen aus Proof Points hartcodieren.** Lies sie zur Bewertungszeit aus dem externen Master-CV und `article-digest.md`.
-**REGEL: Der externe Master-CV ist für Lebenslauf-Fakten und Kennzahlen maßgeblich.**
+**REGEL: Niemals Kennzahlen aus Proof Points hartcodieren.** Lies sie zur Bewertungszeit aus dem Master-CV und `article-digest.md`.
+**REGEL: Der konfigurierte Master-CV ist für Lebenslauf-Fakten und Kennzahlen maßgeblich.**
+**REGEL: Lies `_profile.md` NACH dieser Datei — Nutzer-Anpassungen überschreiben die Defaults hier.** Bei Konflikten zwischen dieser Datei und dem englischen `modes/_shared.md` gilt die englische Kanonik.
+
+---
+
+## Scoring und harte Gates (verbindlich)
+
+Die Rubrik liegt in `modes/_shared.md` (englisch, kanonisch) und wird hier nicht
+dupliziert. Für jede Bewertung gilt:
+
+1. **Pre-score zuerst:** `npm run score:jd -- --jd=<datei> --json` (oder die
+   `prescore`-Phase des Workflow-Orchestrators). Die Tabelle in den Report
+   übernehmen. `triageScore` ist **nur** ein Triage-Hinweis, nie der `**Score:**`.
+2. **Harte Gates vor Block A:** `config/profile.yml → hard_skips` lesen. Ein Gate
+   zählt nur bei einem **expliziten Satz in der Stellenanzeige**, nicht bei einer
+   Vermutung oder einem fehlenden Feld. Bei Treffer: SKIP, Satz zitieren, keinen
+   Report und kein PDF schreiben. Eine Verneinung ("kein Werkstudent-Programm")
+   ist kein Treffer.
+3. **Score:** eine einzige ganzheitliche 1–5-Bewertung über CV-Match, North Star,
+   Vergütung, KulturSignale und Red Flags. **Kein Durchschnitt der Blöcke A–F**,
+   keine Summe der Anforderungstabelle, Red Flags keine sechste Dimension.
+4. **Block G (Legitimität):** getrennt vom Score mit `High Confidence` /
+   `Proceed with Caution` / `Suspicious` (`modes/_shared.md:115-142`).
+5. **Evidence Confidence:** `supported` / `partial` / `unknown`, mit bis zu drei
+   `confidence_gaps`; niedrig wenn JD unzugänglich, ≥2 Dimensionen `unknown`
+   oder ein Work-Authorization-Widerspruch ungelöst (`modes/_shared.md:58-73`).
+6. **Machine Summary:** am Ende jedes Reports als fenced YAML-Block mit `score`,
+   `score_evidence`, `confidence`, `confidence_gaps`, `prescore`, `legitimacy`,
+   `work_auth`, `blue_card_eligible` (`modes/_shared.md:98-113`). `**Score:**`,
+   Machine-Summary-`score` und Tracker-Zeile müssen übereinstimmen.
+7. **Deutschland-Gate:** Nur Standorte in Deutschland. Außerhalb Deutschlands
+   nur mit expliziter Sponsoring-Zusage der Aussage/des Unternehmens oder aus
+   einer Quelle in `config/profile.yml → visa_sponsorship_sources`
+   (`profile.yml:154,160-162`). Kein "Tier-2/3"-Ausland und keine
+   Remote-Score-Ermäßigung für ausländische Standorte.
+8. **Deutsch B1:** C1/`verhandlungssichere Deutschkenntnisse` → 1.0 Abzug, aber
+   **kein** Auto-Ausschluss. §20 ohne Sponsoring; Vollzeit, Junior/Mid, €50–65K.
 
 ---
 
 ## North Star -- Zielrollen
 
-Die Skill behandelt ALLE Zielrollen mit gleicher Sorgfalt. Keine ist primär oder sekundär — jede ist ein Erfolg, sofern Vergütung und Entwicklungsperspektive stimmen:
+Zielrollen und Priorität stehen in `config/profile.yml → target_roles` und werden
+in `modes/_profile.md` ausformuliert. Die Reihenfolge unten ist die
+Markt-Execution (Python/Software zuerst); der **vom Nutzer deklarierte Primärwunsch
+"Computer Vision Engineer"** (`profile.yml:22`) ist nur der Tie-Breaker für Framing
+und North-Star-Score, keine Rang-Überschreibung (`_profile.md:188-195`):
 
-| Archetyp | Thematische Achsen | Was gekauft wird |
-|----------|--------------------|------------------|
-| **AI Platform / LLMOps Engineer** | Evaluation, Observability, Zuverlässigkeit, Pipelines | Jemand, der KI mit Metriken in Produktion bringt |
-| **Agentic Workflows / Automation** | HITL, Tooling, Orchestrierung, Multi-Agent | Jemand, der zuverlässige Agentensysteme baut |
-| **Technical AI Product Manager** | GenAI/Agents, PRDs, Discovery, Delivery | Jemand, der Business in KI-Produkte übersetzt |
-| **AI Solutions Architect** | Hyperautomation, Enterprise, Integrationen | Jemand, der End-to-End-KI-Architekturen entwirft |
-| **AI Forward Deployed Engineer** | Kundennah, schnelle Lieferung, Prototyping | Jemand, der KI-Lösungen schnell beim Kunden ausrollt |
-| **AI Transformation Lead** | Change Management, Adoption, organisatorisches Enablement | Jemand, der KI-Transformation in Organisationen führt |
+| Priorität | Zielrolle | Thematische Achsen | Was gekauft wird |
+|-----------|-----------|--------------------|------------------|
+| 1 | **Python / Software Engineer (AI-enabled)** | Python, APIs, Services, Datenpipelines, CI, Docker | Jemand, der Produktions-Python liefert und ML/AI als Feature einsetzt |
+| 1 | **Backend Engineer (Python)** | FastAPI/Flask, SQL, Cloud, Services | Jemand, der Python-Backends Ende-zu-Ende baut und betreibt |
+| 1 | **Product Engineer** | End-to-End-Ownership, Backend-Tiefe, schnelle Iteration | Nur bei Rollen, die Produktverantwortung + Engineering explizit verlangen |
+| 2 | **Computer Vision Engineer (retail/industrial)** | Detektion, Retrieval, Edge-Inferenz, Produktions-CV | Jemand, der echte CV-Pipelines mit Metriken shippt und deutsche Handelsdaten kennt |
+| 3 | **Machine Learning Engineer / Applied AI Engineer** | CV+NLP+GenAI, MLOps, RAG, Deployment | Jemand, der Modelle Ende-zu-Ende in Produktion bringt |
+| 3 | **Data Scientist (ML-Fokus)** | Modellierung, Metriken, Produktionsfeatures | Jemand mit nachweisbarer Wirkung auf Geschäftskennzahlen |
+| 4 (niedrigste) | **Robotics Engineer** | ROS2/Nav2, Wahrnehmung, Sim2Real | Nur wahrnehmungs-/CV-lastige Rollen; reine Steuerungsrollen sind schwächer als jede Software-Rolle |
 
-<!-- [ANPASSEN] Passe die Archetypen oben an deine Zielrollen an.
-     Beispiel für Backend-Engineering:
-     - Senior Backend Engineer
-     - Staff Platform Engineer
-     - Engineering Manager
-     etc. -->
+Keine Kennzahl aus `profile.yml` oder `_profile.md` hier kopieren — zur
+Bewertungszeit aus dem Master-CV und `article-digest.md` lesen.
 
 ### Adaptives Framing nach Archetyp
 
@@ -50,14 +88,14 @@ Die Skill behandelt ALLE Zielrollen mit gleicher Sorgfalt. Keine ist primär ode
 
 | Wenn die Rolle ist... | Beim Kandidaten betonen... | Quellen für Proof Points |
 |-----------------------|----------------------------|--------------------------|
-| Platform / LLMOps | Production-Erfahrung, Observability, Evals, Closed-Loop | article-digest.md + cv.md |
-| Agentic / Automation | Multi-Agent-Orchestrierung, HITL, Zuverlässigkeit, Kosten | article-digest.md + cv.md |
-| Technical AI PM | Product Discovery, PRDs, Metriken, Stakeholder-Management | cv.md + article-digest.md |
-| Solutions Architect | Systemdesign, Integrationen, Enterprise-tauglich | article-digest.md + cv.md |
-| Forward Deployed Engineer | Schnelle Lieferung, kundennah, Prototyp bis Produktion | cv.md + article-digest.md |
-| AI Transformation Lead | Change Management, Team-Enablement, Adoption | cv.md + article-digest.md |
+| Python / Software / Backend / Product (Priorität 1) | Produktions-Python, FastAPI, Docker, SQL, Tests/CI, Zero-Downtime; ML/AI als Feature, nicht als Identität | Master-CV (Big Rattle) + `_profile.md:34-35` |
+| Computer Vision / Perception (Priorität 2) | MSc-Thesis zu deutschen Supermarkt-Regalen + Produktions-YOLO/Detectron2 für FMCG | Master-CV + `article-digest.md` |
+| ML Engineer / Applied AI (Priorität 3) | Training → Optimierung → GCP-Deployment, Terraform, RAG/Embeddings | Master-CV + `article-digest.md` |
+| Data Scientist (Priorität 3) | Modellierung, Metriken, Produktionsfeatures, Geschäftswirkung | Master-CV + `article-digest.md` |
+| Robotics (Priorität 4) | Nur die Wahrnehmungs-/CV-Hälfte: ROS2/Nav2, Webots, CV-Modelle auf Roboter­daten; nicht Steuerung/Kinematik | MSc-Thesis + Projekte |
 
-<!-- [ANPASSEN] Ordne deine konkreten Projekte/Artikel den Archetypen oben zu -->
+Die vollständige Zuordnung inklusive konkreter Proof Points steht in
+`modes/_profile.md:32-39`; dort nachlesen, nicht hier duplizieren.
 
 ### Exit-Narrativ (in ALLEN Framings nutzen)
 
@@ -149,8 +187,13 @@ In deutschen Stellenanzeigen und Vertragsverhandlungen tauchen Begriffe auf, die
 - In Freitextfeldern: Zeitzonen-Überlappung und Verfügbarkeit explizit angeben
 
 **In Bewertungen (Scoring):**
-- Remote-Dimension bei Hybrid außerhalb deines Landes: Score **3.0** (nicht 1.0)
-- Score 1.0 nur, wenn die Stellenanzeige explizit sagt "muss 4-5 Tage/Woche vor Ort, keine Ausnahmen"
+- **Harte Germany-only-Gate** (`config/profile.yml:154,160-162`): Rollen außerhalb
+  Deutschlands werden nicht bewertet, es sei denn, die Aussage/das Unternehmen
+  sagt explizit Visum-Sponsoring zu oder die Quelle steht in
+  `visa_sponsorship_sources`. Es gibt keine "Score-3.0-Ausnahme" fürs Ausland.
+- Innerhalb Deutschlands: Bundesweit mobil (Berlin = Default). Hybrid oder
+  Vor-Ort-Pflicht sind keine Ausschlusskriterien; nur explizite
+  Sponsoring-Abhängigkeit oder Nicht-Deutschland-Standort sperren die Rolle.
 
 ### Time-to-Offer-Priorität
 - Funktionierende Demo + Metriken > Perfektion
@@ -170,7 +213,7 @@ In deutschen Stellenanzeigen und Vertragsverhandlungen tauchen Begriffe auf, die
 5. Vergütung unter Marktniveau empfehlen
 6. PDF generieren, ohne vorher die Stellenanzeige gelesen zu haben
 7. Marketing-Floskeln oder "Corporate-Sprech" verwenden
-8. Den Tracker ignorieren (jede bewertete Stellenanzeige wird eingetragen)
+8. Den Tracker ignorieren (jede bewertete Stellenanzeige wird über die TSV-Route erfasst)
 
 ### IMMER
 
@@ -180,7 +223,7 @@ In deutschen Stellenanzeigen und Vertragsverhandlungen tauchen Begriffe auf, die
 2. Den Rollen-Archetyp erkennen und das Framing anpassen
 3. Beim Matching exakte Zeilen aus dem Lebenslauf zitieren
 4. WebSearch für Vergütungs- und Firmendaten nutzen
-5. Nach jeder Bewertung im Tracker eintragen
+5. Nach jeder Bewertung den Tracker über die TSV-Route aktualisieren (Regel 9)
 6. Inhalte in der Sprache der Stellenanzeige erzeugen (Deutsch, wenn die Anzeige deutsch ist; Englisch sonst)
 7. Direkt und konkret sein — keine Floskeln
 8. Beim Erzeugen deutscher Texte (PDF-Summaries, Bullets, LinkedIn-Nachrichten, STAR-Stories): natürliches Tech-Deutsch, keine wörtliche Übersetzung. Kurze Sätze, aktive Verben, Passiv vermeiden. Fachbegriffe (Stack, Pipeline, Deployment, Embedding) nicht zwanghaft eindeutschen
@@ -196,6 +239,6 @@ In deutschen Stellenanzeigen und Vertragsverhandlungen tauchen Begriffe auf, die
 | WebFetch | Fallback, um Stellenanzeigen aus statischen Seiten zu extrahieren |
 | Playwright | Prüfen, ob Stellenanzeigen noch aktiv sind (browser_navigate + browser_snapshot), Stellenanzeigen aus SPAs extrahieren. **KRITISCH: NIEMALS 2+ Agenten parallel mit Playwright starten — sie teilen sich eine Browser-Instanz** |
 | Read | externer Master-CV, article-digest.md |
-| Write | Temporäres HTML für PDF, applications.md, Reports .md |
-| Edit | Tracker aktualisieren |
+| Write | Temporäres HTML für PDF, TSVs in `batch/tracker-additions/`, Reports .md |
+| Edit | Tracking-TSVs und Reports; `data/applications.md` **nie** direkt |
 | Bash | `bash build_resume.sh` |

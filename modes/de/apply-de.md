@@ -1,126 +1,90 @@
-# Apply Mode — German Market (DE)
+# Modus: apply-de — Checkliste für den deutschen Bewerbungsprozess
 
-German job applications require specific materials and process:
+Dieser Modus ergänzt den Standard-Workflow für deutschsprachige Stellenanzeigen.
+Er ist **keine** eigene PDF-, Tracker- oder Submission-Pipeline. Bei Konflikten
+gelten ausschließlich die kanonischen Regeln:
 
-## Required Package per Application
-1. **Lebenslauf** (tabellarisch, 2 pages max, reverse chronological)
-2. **Anschreiben** (1 page, addressed to hiring manager, references JD)
-3. **Zeugnisse** (MSc, BEng, Arbeitszeugnisse - listed in attachments)
-4. **Optional**: Projektportfolio, Sprachnachweise
+| Thema | Maßgeblich |
+|-------|------------|
+| PDFs — CV und Anschreiben **nie** in einer Datei | `modes/workflow.md:9,109-112` |
+| Deutsch **B1** — kein Auto-Ausschluss; C1/`verhandlungssicher` → 1.0 Abzug | `modes/_shared.md:86` |
+| Nur Standorte in **Deutschland**; Ausnahme nur mit explizitem Sponsoring | `config/profile.yml:154,160-162` |
+| **Nie** ohne Review des Kandidaten absenden | `modes/_core.md:31` |
+| Tracker nur über 9-Spalten-TSV + `merge-tracker.mjs` | `modes/_shared.md:184`, `modes/auto-pipeline.md:68-78` |
+| Scoring, Harte Gates, Machine Summary | `modes/_shared.md`, `modes/de/_shared.md` |
 
-## German-Specific Rules
+## Bewerbungsunterlagen (getrennt!)
 
-### CV (Lebenslauf)
-- **Format**: Tabellarischer Lebenslauf (table format, not US resume)
-- **Length**: Max 2 pages
-- **Order**: Reverse chronological (neueste zuerst)
-- **Sections required**:
-  1. Persönliche Daten (Name, Adresse, Telefon, E-Mail, LinkedIn, GitHub, **Visastatus**)
-  2. Berufserfahrung (4-5 bullets per role, metrics, action verbs)
-  3. Ausbildung (MSc first, then BEng, with thesis highlight)
-  4. Technische Kompetenzen (grouped: ML/CV, MLOps, Robotics, Languages)
-  5. Ausgewählte Projekte (3-4 key, one-line + metric)
-  6. Sprachen (Deutsch B1, Englisch C1)
-  7. Ehrenamt/Interessen (optional, shows culture fit)
-- **Photo**: Optional for tech/startups, expected for Mittelstand/corp
-- **Visastatus**: Must be prominent: "Uneingeschränkt vollzeitbeschäftigbar ab 28.08.2026 (§20 → §18g AufenthG, kein Sponsoring nötig)"
+1. **Lebenslauf** — tabellarisch, maximal 2 Seiten (produktions-ATS-Varianten aus
+   `~/Mission - Job/sanket/designer_cvs_v6/pdfs`, siehe `modes/_profile.md:171-178`),
+   umgekehrt chronologisch. Tech-CVs ohne Foto; für Mittelstand/Finanzwesen optional.
+2. **Anschreiben** — genau 1 DIN-A4-Seite, eigene Datei, in der Sprache der
+   Stellenanzeige, mit Visus-Status und JD→Proof-Point-Mapping. Vor dem PDF-Rendern
+   mit dem `humanize-browser`-Skill humanisieren und mit
+   `node scripts/lint-style-guide.mjs ... --cv=cv.md --tag` prüfen
+   (`modes/workflow.md:53-78`).
+3. **Zeugnisse** — nur auf Nachfrage bzw. wenn im Portal gefordert.
 
-### Cover Letter (Anschreiben)
-- **Length**: Exactly 1 page DIN A4
-- **Structure**:
-  - Absender (top right)
-  - Empfänger (left, with hiring manager name if known)
-  - Ort, Datum (right)
-  - Betreff: "Bewerbung als [Role] – [Ref#]"
-  - Anrede: "Sehr geehrte Frau Müller," / "Sehr geehrte Damen und Herren,"
-  - Opening: Why THIS company (1-2 sentences, specific)
-  - Body: 2-3 paragraphs mapping JD requirements → your proof points
-  - **Visabox**: Explicit visa status + Blue Card eligibility
-  - Closing: "Über eine Einladung zum persönlichen Gespräch freue ich mich."
-  - Grußformel: "Mit freundlichen Grüßen"
-  - Anlagen listing
-- **Language**: Match JD language (German JD → German cover letter)
+**Dateinamen:** `Vorname_Nachname_Lebenslauf.pdf` und
+`Vorname_Nachname_Anschreiben.pdf`. Es werden immer **zwei getrennte PDFs**
+erzeugt (`output/cv-<firma>-<datum>.pdf`, `output/cover-letter-<firma>-<datum>.pdf`)
+— niemals ein kombiniertes Paket.
 
-### Application Submission
-- **Portal**: Company career site (Greenhouse, Lever, Ashby, Personio, Workday)
-- **Email**: If no portal, email to hiring manager/recruiter (find via XING/LinkedIn)
-- **File naming**: `Vorname_Nachname_Lebenslauf.pdf`, `Vorname_Nachname_Anschreiben.pdf`
-- **Combined**: Single PDF package preferred (CV + Cover Letter)
+## Deutschland-spezifische Prüfpunkte
 
-### Follow-up (German Business Etiquette)
-- **7 days**: Friendly check-in (email)
-- **14 days**: Second follow-up (phone if number available)
-- **21 days**: Final follow-up, then move on
-- **Tone**: Professional, not pushy, reference application date
+- **Sprache:** Deutsch ist B1, nicht C1. Stellen mit `C1` /
+  `verhandlungssichere Deutschkenntnisse` werden um 1.0 abgewertet, aber **nicht**
+  automatisch abgelehnt (`modes/_shared.md:86`). Englischsprachige Teams sind
+  bevorzugt, aber keine Bedingung.
+- **Standort:** Nur Deutschland (Berlin = Default, bundesweit mobil). Rollen
+  außerhalb Deutschlands nur, wenn die Aussage/das Unternehmen explizit
+  Visum-Sponsoring zusagt oder die Quelle in
+  `config/profile.yml → visa_sponsorship_sources` gelistet ist. Internationale
+  "Tier-3"-Ziele gibt es nicht.
+- **Visum:** §20-Aufenthalt ohne Arbeitgeber-Sponsoring; Status nie erfinden
+  (`modes/_core.md:32`).
+- **Vergütung:** €50K–65K Bruttojahresgehalt; Blue-Card-Schwelle 2026
+  €45.934,20 (IT/Kürzlich-Abgeschlossene) bzw. €50.700 (allgemein). Niedrigere
+  Angebote als €48K entsprechen nicht der Walk-Away-Floor.
+- **Kultur:** AGG, 13. Monatsgehalt, Probezeit, Tarifvertrag und bAV bei der
+  Einordnung berücksichtigen (`modes/de/_shared.md:108-125`).
 
-### Salary Negotiation (German Norms)
-- **Format**: Bruttojahresgehalt (annual gross)
-- **Range**: €50K-65K (state as "€55.000-65.000 Bruttojahresgehalt")
-- **Blue Card**: Must meet €45.934 (IT shortage) / €50.700 (general) 2026
-- **Negotiation**: After offer, not before. German companies expect negotiation.
+## Ablauf pro Bewerbung
 
-### Language Gates
-- **B1 German**: Auto-reject at 60%+ companies
-- **English-speaking teams**: International startups, Big Tech (Google, Microsoft, SAP, etc.)
-- **Strategy**: Apply to English-speaking teams, flag German-required roles as "need B2"
-- **Cover letter**: Always in JD language
-
-### Referral Strategy (Critical in Germany)
-- **XING**: Primary professional network in DACH
-- **LinkedIn**: Secondary, but growing
-- **Alumni**: BSBI, TU Berlin, HPI, university networks
-- **Meetups**: Berlin ML, CV, Robotics meetups
-- **Recruiters**: Build relationships with 5-10 technical recruiters at target companies
-
-## Workflow per Application
-
-```
-1. FIND role (portal scanner, XING, LinkedIn, company site, referral)
-2. HEALTH CHECK (is posting live? applyable? not expired?)
-3. RESEARCH company (hiring manager, tech stack, Kununu, recent news)
-4. TAILOR CV (adjust bullets for JD keywords)
-5. WRITE ANSCHREIBEN (map JD reqs → proof points, add visa box)
-6. GENERATE PACKAGE (single PDF: CV + Cover Letter)
-7. SUBMIT via portal / email to hiring manager
-8. TRACK in applications.md (status: Applied, date, contact)
-9. FOLLOW-UP at 7/14/21 days
-10. INTERVIEW PREP (German style: technical + cultural + salary)
+```text
+1. FINDEN     — Portal-Scan / LinkedIn / Karriereseite / Empfehlung
+2. HEALTH    — Ist die Aussage aktiv und bewerbbar? (URL aus dem ATS-Payload)
+3. RESEARCH  — Firma, Team, Stack, Kununu, Ansprechperson
+4. PRESCORE  — node scripts/workflow-orchestrator.mjs prescore ...
+               Harte Gates prüfen (config/profile.yml → hard_skips)
+5. BEWERTEN  — A–F + Block G + Machine Summary nach modes/_shared.md
+6. ANSCHREIBEN — humanisieren, linten, als eigenes PDF rendern
+7. CV-PDF    — ATS-geprüfte v6-Variante wählen, eigenes PDF rendern
+8. TRACKER   — 9-Spalten-TSV in batch/tracker-additions/ + node scripts/merge-tracker.mjs
+               (NIEMALS data/applications.md direkt bearbeiten)
+9. REVIEW    — Kandidat prüft Unterlagen und entscheidet
+10. ABSENDEN — NUR der Kandidat sendet manuell ab; der Agent klickt nie "Submit"
+               und kontaktiert keine Arbeitgeber ohne ausdrückliche Weisung
+11. FOLLOW-UP— Entwürfe für 7/14/21 Tage anbieten; Versand nur durch den Kandidaten
 ```
 
-## Weekly Cadence (Monday-Friday)
+> **Hinweis zum Tracker:** Status wechselt über eine weitere TSV-Zeile
+> (`Evaluated` → `Applied`) und `node scripts/merge-tracker.mjs`, nicht durch
+> Direktbearbeitung von `data/applications.md`.
 
-**Monday**: Select 5 target roles for the week
-**Tuesday**: Research companies, find hiring managers, tailor CVs
-**Wednesday**: Write Anschreiben, generate packages
-**Thursday**: Submit applications (portal + email referrals)
-**Friday**: Follow-ups on previous week, update tracker, plan next week
+## Wöchentlicher Rhythmus (nur Vorschlag)
 
-## Target Companies (German Market Priority)
+Mo: 5 Zielrollen wählen · Di: Recherche & CV-Anpassung · Mi: Anschreiben ·
+Do: Review & manuelles Absenden durch den Kandidaten · Fr: Follow-up-Entwürfe
+und Tracker-TSV aktualisieren.
 
-### Tier 1: English-Friendly, High Fit
-- Sereact, Helsing, Celonis, SAP, Personio, DeepL, Black Forest Labs
-- Zalando, Delivery Hero, N26, Trade Republic, SumUp
-- Wayve (London), Scandit (Zurich), Amplemarket (Lisbon)
+## Qualitäts-Gates (vor der Weitergabe an den Kandidaten)
 
-### Tier 2: German Required (Need B2 or Referral)
-- BMW, Bosch, Siemens, Continental, ZF
-- Mittelstand: Trumpf, Festo, Beckhoff, KUKA
-- Research: Fraunhofer, DFKI, MPI
-
-### Tier 3: International (Relocation OK)
-- London: Wayve, Isomorphic, Faculty, Synthesia
-- Zurich: Scandit, Google Research, ETH spinoffs
-- Paris: Hugging Face, Mistral, Photoroom
-- Amsterdam: Cradle, Adyen, Booking.com
-
-## Quality Gates (Must Pass Before Submit)
-
-- [ ] CV is tabellarisch, 2 pages, reverse chronological
-- [ ] Visastatus prominent in CV header
-- [ ] Cover letter addressed to person (not "Damen und Herren")
-- [ ] Cover letter references 3+ specific JD requirements
-- [ ] Cover letter has visa box with §20→§18g + Blue Card threshold
-- [ ] Package is single PDF (CV + Cover Letter)
-- [ ] File names: `Sanket_Gadge_Lebenslauf.pdf`, `Sanket_Gadge_Anschreiben.pdf`
-- [ ] Application tracked in applications.md with URL, date, contact
-- [ ] Follow-up reminders set (7/14/21 days)
+- [ ] Zwei getrennte PDFs, CV ≤ 2 Seiten, Anschreiben genau 1 Seite
+- [ ] Visastatus im CV-Header korrekt und nicht erfunden
+- [ ] Anschreiben mit 3+ konkreten JD-Bezügen und Visus-Box
+- [ ] Rolle in Deutschland oder mit expliziter Sponsoring-Zusage
+- [ ] Kein C1-Auto-Ausschluss (nur Score-Abzug vermerkt)
+- [ ] Pre-score + harte Gates + Machine Summary im Report vorhanden
+- [ ] Tracker-Eintrag als 9-Spalten-TSV vorbereitet, Merge ausgeführt
+- [ ] Kein "Submit" oder Arbeitgeber-Kontakt durch den Agenten

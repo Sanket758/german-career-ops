@@ -2,8 +2,13 @@
   "$schema": "https://opencode.ai/config.json",
   "mcp": {
     "startupjobs": {
-      "type": "remote",
-      "url": "https://mcp.startupjobs.de/sse",
+      "type": "local",
+      "command": [
+        "npx",
+        "-y",
+        "mcp-remote@latest",
+        "https://mcp.startupjobs.de/sse"
+      ],
       "enabled": true
     }
   },

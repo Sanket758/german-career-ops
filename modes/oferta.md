@@ -219,20 +219,24 @@ Save full evaluation to `reports/{###}-{company-slug}-{YYYY-MM-DD}.md`.
 (list of 15-20 keywords from the JD for ATS optimization)
 ```
 
-### 2. Register in tracker
+### 2. Register in tracker via TSV (never direct edit)
 
-**ALWAYS** register in `data/applications.md`:
-- Next sequential number
-- Current date
-- Company
-- Role
-- Score: the holistic Global Score (1-5) from `**Score:**` — never an average of report blocks or the advisory pre-score
-- Status: `Evaluated`
-- PDF: ❌ (or ✅ if auto-pipeline generated PDF)
-- Report: relative link to .md report (e.g., `[001](reports/001-company-2026-01-01.md)`)
+**NEVER** write directly into `data/applications.md` (`modes/_shared.md:184`).
+Write one **9-column TSV row** (tab-separated) to
+`batch/tracker-additions/{###}-{company-slug}-{YYYY-MM-DD}.tsv`:
 
-**Tracker format:**
+`num \t date \t company \t role \t status \t score \t pdf \t report \t notes`
+
+- `num` = next sequential `#`; `date` = today (`YYYY-MM-DD`); `company` / `role` from the JD.
+- `status` = one canonical value from `modes/_core.md:42-53`, e.g. `Evaluated`.
+- `score` = the holistic Global Score (X.XX/5) from `**Score:**` — never an average
+  of report blocks or the advisory pre-score.
+- `pdf` / `report` = relative links (`❌` or `pending` when absent); `notes` = URL + reason.
+- Merge with `node scripts/merge-tracker.mjs` (add `--verify`); the merge updates
+  `data/applications.md` for you.
+
+**Resulting tracker format (9 columns):**
 
 ```markdown
-| # | Date | Company | Role | Score | Status | PDF | Report |
+| # | Date | Company | Role | Score | Status | PDF | Report | Notes |
 ```

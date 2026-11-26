@@ -145,7 +145,9 @@ After the user reviews and says they've sent a follow-up, record it:
    - `Contact` = who it was sent to
    - `Notes` = brief note (e.g., "First follow-up, referenced Barbeiro.app")
 
-3. Optionally update the Notes column in `data/applications.md` with "Follow-up {N} sent {YYYY-MM-DD}"
+3. Optionally add the note "Follow-up {N} sent {YYYY-MM-DD}" via a 9-column TSV
+   row in `batch/tracker-additions/` followed by `node scripts/merge-tracker.mjs` —
+   never edit `data/applications.md` directly (`modes/_shared.md:184`)
 
 **IMPORTANT:** Only record follow-ups the user confirms they actually sent. Never record a draft as sent.
 

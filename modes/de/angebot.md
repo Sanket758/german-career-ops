@@ -2,6 +2,28 @@
 
 Wenn der Kandidat eine Stellenanzeige einfügt (Text oder URL), IMMER alle 6 Blöcke liefern.
 
+## Scoring: verbindliche Rubrik (kein lokaler Score)
+
+Dieser Modus definiert **keinen eigenen Score**. Es gilt unverändert die kanonische
+Rubrik in `modes/_shared.md` zusammen mit `modes/oferta.md`, `modes/_profile.md`
+und `config/profile.yml`:
+
+1. **Vor dem Bewerten:** Pre-score ausführen (`node scripts/workflow-orchestrator.mjs prescore ...`
+   oder `npm run score:jd -- --jd=<datei> --json`) und die Tabelle in den Report
+   übernehmen. Harte Gates aus `config/profile.yml → hard_skips` zuerst prüfen;
+   bei einem Treffer SKIP ohne Report und ohne PDF.
+2. **Score:** eine einzige ganzheitliche 1–5-Bewertung. **Kein "Match-Durchschnitt"**,
+   keine Summe der Blöcke A–F, kein Mittel aus Anforderungstabellen. `triageScore`
+   aus dem Pre-score ist nur ein Triage-Hinweis und niemals der `**Score:**`.
+3. **Block G (Legitimität):** getrennt vom Score mit den drei Stufen
+   `High Confidence` / `Proceed with Caution` / `Suspicious`.
+4. **Confidence:** `supported` / `partial` / `unknown` mit maximal drei
+   `confidence_gaps` (`modes/_shared.md:58-73`).
+5. **Machine Summary:** am Report-Ende der fenced YAML-Block mit `score`,
+   `score_evidence`, `confidence`, `confidence_gaps`, `prescore`, `legitimacy`,
+   `work_auth`, `blue_card_eligible` (`modes/_shared.md:98-113`).
+6. `**Score:**`, Machine-Summary-`score` und Tracker-Zeile müssen übereinstimmen.
+
 ## Schritt 0 — Archetyp-Erkennung
 
 Die Stellenanzeige einem der 6 Archetypen zuordnen (siehe `_shared.md`). Bei Hybriden die zwei nächstliegenden angeben. Daraus folgt:
@@ -137,8 +159,15 @@ Die vollständige Bewertung in `reports/{###}-{company-slug}-{YYYY-MM-DD}.md` ab
 ## F) Vorstellungsgesprächs-Plan
 (vollständiger Inhalt von Block F)
 
-## G) Draft-Antworten für die Bewerbung
+## G) Posting-Legitimität
+(vollständiger Inhalt von Block G — getrennt vom Score, siehe `modes/_shared.md:115-142`)
+
+## H) Draft-Antworten für die Bewerbung
 (nur bei Score >= 4.5 — Entwürfe für die Antwortfelder im Bewerbungsformular)
+
+## Machine Summary
+(fenced YAML gemäß `modes/_shared.md:98-113`: score, score_evidence, confidence,
+confidence_gaps, prescore, legitimacy, work_auth, blue_card_eligible)
 
 ---
 
@@ -146,20 +175,25 @@ Die vollständige Bewertung in `reports/{###}-{company-slug}-{YYYY-MM-DD}.md` ab
 (Liste mit 15-20 Keywords aus der Stellenanzeige für ATS-Optimierung)
 ```
 
-### 2. Im Tracker eintragen
+### 2. Tracker-Eintrag über die TSV-Route
 
-**IMMER** in `data/applications.md` eintragen:
-- Nächste fortlaufende Nummer
-- Aktuelles Datum
-- Firma
-- Rolle
-- Score: Match-Durchschnitt (1-5)
-- Status: `Evaluated`
-- PDF: ❌ (oder ✅, wenn Auto-Pipeline ein PDF erzeugt hat)
-- Report: relativer Link zur Report-Datei (z. B. `[001](reports/001-company-2026-01-01.md)`)
+**NIEMALS** `data/applications.md` direkt bearbeiten. Wie in
+`modes/_shared.md:184` und `modes/auto-pipeline.md:68-78` verbindlich geregelt:
 
-**Tracker-Format:**
+1. Eine **9-Spalten-TSV-Zeile** (tab-getrennt) in
+   `batch/tracker-additions/{###}-{firma}-{YYYY-MM-DD}.tsv` schreiben:
+   `num \t date \t company \t role \t status \t score \t pdf \t report \t notes`.
+2. `status` = ein kanonischer Wert aus `modes/_core.md:42-53` (`Evaluated`, `Applied`,
+   ...), `score` = der ganzheitliche `**Score:**` (X.XX/5), niemals ein
+   "Match-Durchschnitt" und niemals `triageScore`.
+3. Mergen mit `node scripts/merge-tracker.mjs` (optional `--verify`).
+4. Danach die stehende Integritäts-Reihenfolge (`workflow.md:114-120`):
+   `node scripts/verify-pipeline.mjs` → `node scripts/normalize-statuses.mjs` →
+   `node scripts/dedup-tracker.mjs` → `node scripts/merge-tracker.mjs` →
+   `node scripts/verify-pipeline.mjs`.
+
+Das resultierende Tracker-Format hat 9 Spalten:
 
 ```markdown
-| # | Datum | Firma | Rolle | Score | Status | PDF | Report |
+| # | Datum | Firma | Rolle | Score | Status | PDF | Report | Notes |
 ```

@@ -11,7 +11,10 @@ Verarbeitet URLs von Stellenanzeigen, die in `data/pipeline.md` gesammelt wurden
    c. Wenn die URL nicht erreichbar ist → als `- [!]` mit Notiz markieren und weitermachen
    d. **Vollständige Auto-Pipeline ausführen**: A-F-Bewertung → Report .md → PDF (wenn Score >= 3.0) → Tracker
    e. **Von "Offen" nach "Verarbeitet" verschieben**: `- [x] #NNN | URL | Firma | Rolle | Score/5 | PDF ✅/❌`
-3. **Bei 3+ offenen URLs** Agenten parallel starten (Agent-Tool mit `run_in_background`), um Tempo zu machen.
+3. **Sequenzielle Ausführung:** Jede URL einzeln im Haupt-Thread verarbeiten.
+   Browser-Schritte teilen sich eine Instanz und dürfen niemals parallel laufen
+   (`modes/_shared.md:204`, `modes/workflow.md:146`). Subagenten nur für
+   Analysen ohne Browser und nie gleichzeitig mit einem laufenden Browser.
 4. **Am Ende** eine Zusammenfassungstabelle ausgeben:
 
 ```

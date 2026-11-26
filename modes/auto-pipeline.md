@@ -75,6 +75,6 @@ If the final score is >= 4.5, generate draft answers for the application form:
    - `status` = one canonical value: `Evaluated`, `Applied`, `Responded`, `Interview`, `Offer`, `Rejected`, `Discarded`, `SKIP`. No markdown bold, no dates inside the status — dates go in the `date` column.
    - `score` = `X.XX/5` (or `N/A` / `DUP`), `pdf` = link to the generated PDF, `report` = link to the saved report `.md`.
 3. **Merge:** run `node scripts/merge-tracker.mjs` (add `--verify` to also validate the merged result). The script dedups (company + fuzzy role + report number), updates in place when a duplicate has a higher score, and archives merged TSVs into `batch/tracker-additions/merged/`.
-4. **Sanity checks:** `node scripts/dedup-tracker.mjs`, `node scripts/normalize-statuses.mjs`, then `node scripts/verify-pipeline.mjs` to confirm a clean pipeline (all statuses canonical, no duplicates, valid report links).
+4. **Sanity checks in the standing integrity order** (`workflow.md:114-120`): `node scripts/verify-pipeline.mjs` → `node scripts/normalize-statuses.mjs` → `node scripts/dedup-tracker.mjs` → `node scripts/merge-tracker.mjs` → `node scripts/verify-pipeline.mjs`. Confirm a clean pipeline (canonical statuses, no duplicates, valid report links).
 
 **If any step fails**, continue with the following and mark the failed step as pending in the tracker (TSV row with `status=Evaluated` and the missing artifact left empty or `pending` in its column).

@@ -1,71 +1,112 @@
-# Career-Ops Profile Configuration
-# Copy this file to config/profile.yml and fill in your details.
-# This is the single source of truth for your personal data across all modes.
+# Career-Ops Profile Configuration (template)
+# Copy this file to config/profile.yml and fill in your own details.
+# This is the single machine-readable source of truth for identity and gates.
+# Keep personal data out of modes/_shared.md; use modes/_profile.md for narrative.
 
 candidate:
   full_name: "Jane Smith"
   email: "jane@example.com"
-  phone: "+1-555-0123"
-  location: "San Francisco, CA"
+  phone: "+49 000 0000000"
+  location: "Berlin, Germany (open to relocation anywhere in Germany)"
   linkedin: "linkedin.com/in/janesmith"
-  portfolio_url: "https://janesmith.dev"
+  portfolio_url: ""
   github: "github.com/janesmith"
-  twitter: "https://x.com/janesmith"
-  # (Optional) Canva resume design ID for visual CV generation via /career-ops pdf.
-  # Find it in your Canva design URL: https://www.canva.com/design/DAxxxxxxx/...
-  # The ID starts with "D" and is 11 characters long.
-  # canva_resume_design_id: "DAxxxxxxxxx"
+  twitter: ""
 
 target_roles:
-  # Your North Star roles — what you're optimizing for
+  # Tie-breaker for framing / North Star scoring — not a rank override.
+  # The ordered `primary` list below is the market execution order.
+  declared_primary: "Computer Vision Engineer"
+  declared_secondary:
+    - "Python Engineer"
+    - "Software Engineer"
+    - "AI Engineer"
+  declared_avoid: []
   primary:
-    - "Senior AI Engineer"
-    - "Staff ML Engineer"
-  # Archetypes help the evaluation system score fit
+    - "Python Developer"
+    - "Software Engineer (Python)"
+    - "Computer Vision Engineer"
+    - "Machine Learning Engineer"
   archetypes:
-    - name: "AI/ML Engineer"
-      level: "Senior/Staff"
-      fit: "primary"        # primary = dream role, secondary = good fit, adjacent = stretch
-    - name: "AI Product Manager"
-      level: "Senior"
-      fit: "secondary"
-    - name: "Solutions Architect"
-      level: "Mid-Senior"
-      fit: "adjacent"
+    - name: "Python Software Engineer (AI-enabled)"
+      level: "Junior-Mid"
+      fit: "primary"
+    - name: "Computer Vision Engineer"
+      level: "Junior-Mid"
+      fit: "primary"
 
 narrative:
-  # Your professional headline (1 line)
-  headline: "ML Engineer turned AI product builder"
-  # Your exit story — what makes you unique
-  exit_story: "Built and sold my SaaS after 5 years. Now focused on applied AI at scale."
-  # Your top 3-5 superpowers
+  headline: "One-line professional headline"
+  exit_story: "Bridge from past work to the target domain in 2-3 sentences."
   superpowers:
-    - "End-to-end ML pipelines"
-    - "Fast prototyping (idea to prod in 2 weeks)"
-    - "Cross-functional communication"
-  # Proof points — projects, articles, case studies with measurable impact
+    - "Concrete, evidence-backed strength"
   proof_points:
-    - name: "Project Alpha"
-      url: "https://janesmith.dev/project-alpha"
-      hero_metric: "Reduced inference latency 40%"
-    - name: "Open Source Tool"
-      url: "https://github.com/janesmith/tool"
-      hero_metric: "2K+ GitHub stars"
-  # Optional: dashboard/demo URL with credentials
+    - name: "Project name"
+      url: ""
+      hero_metric: "Measurable outcome — never invent one"
   # dashboard:
-  #   url: "https://janesmith.dev/demo"
-  #   password: "demo-2026"
+  #   url: "https://example.dev/demo"
+  #   password: "demo"
 
 compensation:
-  target_range: "$150K-200K"     # Your target total comp
-  currency: "USD"
-  minimum: "$120K"               # Walk-away number
-  location_flexibility: "Remote preferred, 1 week/month on-site possible"
+  target_range: "€50K-65K (full-time)"
+  currency: "EUR"
+  minimum: "€48K (walk-away floor)"
+  location_flexibility: "Remote within Germany · On-site anywhere in Germany (relocation OK) · NO international roles unless explicit visa sponsorship"
+  blue_card:
+    shortage_occupation_2026: "€45,934.20/yr"
+    general_2026: "€50,700/yr"
+    note: "Flag any offer below the applicable threshold as NOT Blue Card eligible."
 
 location:
-  country: "United States"
-  city: "San Francisco"
-  timezone: "PST"
-  visa_status: "No sponsorship needed"
-  # For remote roles outside your country:
-  # onsite_availability: "1 week/month in any city"
+  country: "Germany"
+  city: "Berlin (relocatable nationwide within Germany only)"
+  timezone: "CET/CEST"
+  visa_status: "Describe your work authorization truthfully — never fake it"
+  language_note: "German B1; C1-required roles score down 1.0 but are not auto-discarded"
+
+visa:
+  type: "Describe your residence permit / transition"
+  hours_per_week: 20
+  full_time_eligible_from: "YYYY-MM-DD"
+  status: "Describe the current status and next step"
+
+languages:
+  german: "B1"
+  german_target: "B2"
+  english: "C1"
+
+language:
+  # English modes by default; switch to modes/de/ for German-language JDs.
+  modes_dir: modes
+
+# Hard rules that stop scoring before a report is written. A gate needs an
+# explicit JD sentence; a missing salary is not a dealbreaker.
+hard_skips:
+  - "Werkstudent / working student / internship / thesis-only roles (full-time only)"
+  - "Freelance / contractor-only engagements"
+  - "Roles that require employer visa sponsorship"
+  - "Annotation-heavy or manual-operation roles"
+  - "Roles outside Germany unless the JD/company explicitly states sponsorship or the source is a visa-sponsorship-only site"
+
+# Only sources that EXCLUSIVELY list visa-sponsored roles belong here.
+visa_sponsorship_sources: []
+
+culture_screen:
+  require:
+    - "Team size 1-100 / startup or small product organisation"
+    - "English working language (German B1 acceptable)"
+    - "Junior/mid level with room to learn"
+    - "Hands-on building with end-to-end ownership"
+  deprioritize_if_absent: false
+
+master_profile:
+  source: "/path/to/your/MASTER_PROFILE.md"
+  github_inventory: "/path/to/your/github-project-inventory.md"
+  work_inventory_answers: "/path/to/your/work-inventory-answers.json"
+  synced: "YYYY-MM-DD"
+  years_relevant: 0
+  years_basis: "Paid full-time roles only"
+  headline_projects_by_family: {}
+  evidence_metrics: []
+  omit_from_cv: []

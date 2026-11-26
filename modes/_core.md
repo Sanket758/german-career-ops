@@ -23,7 +23,7 @@
 ## Critical Rules
 
 - Germany = default market, Berlin = default city
-- 1-page Lebenslauf mandatory for Werkstudent/student roles
+- Full-time only: Werkstudent/internship/thesis-only roles are a hard gate (`config/profile.yml → hard_skips`)
 - Red flags auto-downgrade (see `data/knowledge-base.json`)
 - Always check `data/burn-list.tsv` before applying
 - Max 2 story sentences in cover letters

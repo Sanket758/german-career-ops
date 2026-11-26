@@ -8,13 +8,14 @@ These files contain your personal data, customizations, and work product. Update
 
 | File | Purpose |
 |------|---------|
-| `config/resume-source.yml` | Link to the external designer_cvs_v3 master CV and verified targeted PDFs |
-| `config/profile.yml` | Your identity, targets, comp range |
+| `cv.md` | The in-repo master CV text — lint/render truth for candidate-facing prose |
+| `config/resume-source.yml` | Link to the master CV text and the verified targeted PDF suite (currently the v6 PDFs) |
+| `config/profile.yml` | Your identity, targets, comp range, hard gates and location policy |
 | `modes/_profile.md` | Your archetypes, narrative, negotiation scripts |
 | `article-digest.md` | Your proof points from portfolio |
 | `interview-prep/story-bank.md` | Your accumulated STAR+R stories |
-| `portals.yml` | Your customized company list |
-| `data/applications.md` | Your application tracker |
+| `portals.yml` | Your customized portal config (filters, queries, company list) |
+| `data/applications.md` | Your application tracker (only via TSV merge) |
 | `data/pipeline.md` | Your URL inbox |
 | `data/scan-history.tsv` | Your scan history |
 | `data/follow-ups.md` | Your follow-up history |
@@ -28,9 +29,10 @@ These files contain system logic, scripts, templates, and instructions that impr
 
 | File | Purpose |
 |------|---------|
+| `modes/_core.md` | Always-load core rules, canonical states and command routing |
 | `modes/_shared.md` | Scoring system, global rules, tools |
 | `modes/oferta.md` | Evaluation mode instructions |
-| `modes/pdf.md` | External resume artifact selection instructions |
+| `modes/pdf.md` | Resume artifact selection instructions |
 | `modes/scan.md` | Portal scanner instructions |
 | `modes/batch.md` | Batch processing instructions |
 | `modes/apply.md` | Application assistant instructions |
@@ -44,19 +46,20 @@ These files contain system logic, scripts, templates, and instructions that impr
 | `modes/training.md` | Training evaluation instructions |
 | `modes/patterns.md` | Pattern analysis instructions |
 | `modes/followup.md` | Follow-up cadence instructions |
-| `modes/de/*` | German language modes |
-| `CLAUDE.md` | Agent instructions |
-| `AGENTS.md` | Codex instructions |
+| `modes/interview-prep.md`, `modes/research.md`, `modes/vocab.md` | Interview, company and vocabulary modes |
+| `modes/workflow.md`, `modes/full.md` | One-go orchestrated workflows |
+| `modes/de/*` | German language modes (except the user-owned `modes/de/_profile.md`, if present) |
+| `config/*.example.yml` | Example configs for new users |
+| `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, `HERMES.md` | Harness instructions |
 | `*.mjs` | Utility scripts |
-| `batch/batch-prompt.md` | Batch worker prompt |
-| `batch/batch-runner.sh` | Batch orchestrator |
-| `dashboard/*` | Go TUI dashboard |
+| `scripts/**` | Pipeline, scanner and tracker scripts |
+| `batch/batch-prompt.md`, `batch/batch-runner.sh` | Batch worker prompt/orchestrator |
+| `dashboard/*` | React + Express dashboard (not a Go TUI) |
 | `templates/*` | Base templates |
 | `fonts/*` | Self-hosted fonts |
-| `.claude/skills/*` | Skill definitions |
-| `docs/*` | Documentation |
+| `.claude/skills/*`, `.opencode/skills/*` | Skill definitions |
+| `docs/*` | Documentation (including `docs/DATA_CONTRACT.md`) |
 | `VERSION` | Current version number |
-| `DATA_CONTRACT.md` | This file |
 
 ## The Rule
 

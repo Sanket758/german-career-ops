@@ -19,6 +19,23 @@ Claude Desktop / Claude Code (`claude_desktop_config.json` / `.mcp.json`):
 ```
 Cursor (`.cursor/mcp.json`): same snippet.
 
+**OpenCode:** V2 `type: "remote"` speaks only Streamable HTTP and POSTs to the
+configured URL, which this SSE-only server rejects (`Cannot POST /sse`, HTTP 404).
+Use the stdio bridge `mcp-remote` in `opencode.json` instead:
+```json
+{
+  "mcp": {
+    "startupjobs": {
+      "type": "local",
+      "command": ["npx", "-y", "mcp-remote@latest", "https://mcp.startupjobs.de/sse"],
+      "enabled": true
+    }
+  }
+}
+```
+`mcp-remote` tries Streamable HTTP first, then falls back to SSE automatically.
+Verify with `opencode mcp list` (expect `✓ startupjobs connected`).
+
 ## Available tools
 
 | Tool | Purpose |

@@ -11,10 +11,11 @@ Processes job offer URLs accumulated in `data/pipeline.md`. The user adds URLs w
    c. If the URL is not accessible → mark as `- [!]` with a note and continue
    d. **Run full auto-pipeline**: A-F Evaluation → Report .md → PDF (if score >= 3.0) → Tracker
    e. **Move from "Pending" to "Processed"**: `- [x] #NNN | URL | Company | Role | Score/5 | PDF ✅/❌`
-3. **Adaptive Execution Strategy:**
-   - **If using cloud models or Claude Code:** Launch agents in parallel if there are 3+ pending URLs to maximize speed (Agent tool with `run_in_background`).
-- **If using OpenCode:** launch one `subagent` per batch of pending URLs with `background: true`, and collect the results when they report back.
-   - **If using OpenCode or local models (SLMs with limited VRAM):** Do NOT use subagents or process in parallel. Process each URL SEQUENTIALLY in the main thread to avoid memory errors or invalid agent state.
+3. **Execution strategy — sequential.** Process each URL **sequentially** in the
+   main thread, regardless of model or harness. Browser steps share one instance
+   and must never run in parallel (`modes/_shared.md:204`,
+   `modes/workflow.md:146`). Subagents may be used only for non-browser analysis
+   (e.g. a company brief) and never while another agent holds the browser.
 4. **When done**, show summary table:
 
 ```
