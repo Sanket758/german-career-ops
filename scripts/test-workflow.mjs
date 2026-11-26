@@ -22,8 +22,28 @@ import {
   finalizeLine,
   evaluateReadiness,
 } from './lib/workflow-core.mjs';
+import { countDigestOffers, buildDigestTsv } from './lib/digest.mjs';
 
 const root = resolve(import.meta.dirname, '..');
+
+test('countDigestOffers reads the URL column of a date-first digest TSV', () => {
+  // The scanner writes date-first TSV rows with the URL at column index 5;
+  // matching /^https?:\/\// on the whole line always returned 0.
+  const tsv = buildDigestTsv({
+    date: '2026-11-26',
+    jobs: [
+      { company: 'Acme', title: 'AI Engineer', location: 'Berlin', date: '2026-11-26', url: 'https://jobs.example.com/1', provider: 'greenhouse' },
+      { company: 'Beta', title: 'ML Engineer', location: 'Munich', date: '2026-11-25', url: 'https://jobs.example.com/2', provider: 'lever' },
+      { company: 'Gamma', title: 'Data Scientist', location: 'Remote', url: 'https://jobs.example.com/3', provider: 'workday' },
+    ],
+  });
+  assert.equal(countDigestOffers(tsv), 3);
+  // Header-only and empty digests count zero, not one.
+  assert.equal(countDigestOffers('date\tcompany\ttitle\tlocation\tposted\turl\tprovider\n'), 0);
+  assert.equal(countDigestOffers(''), 0);
+  // Legacy format: bare http(s) URLs, one per line, still counted.
+  assert.equal(countDigestOffers('https://jobs.example.com/a\nhttps://jobs.example.com/b\n'), 2);
+});
 
 test('parseInbox handles Pendientes, bare URLs, error lines and processed lines', () => {
   const text = `

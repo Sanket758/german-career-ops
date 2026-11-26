@@ -27,6 +27,9 @@
  *   node scan.mjs --days 3            # posting-date window (default 7)
  *   node scan.mjs --date 2026-10-20   # output file name
  *   node scan.mjs --no-browser        # never launch Playwright
+ *   node scan.mjs --source startupmap # discovery source only, skip tracked
+ *   node scan.mjs --no-startupmap     # tracked career pages only
+ *   node scan.mjs --refresh           # ignore the startupmap cache
  */
 
 import { readFileSync, writeFileSync, appendFileSync, existsSync, mkdirSync } from 'fs';
@@ -38,6 +41,7 @@ import { detectProvider, fetchFromProvider } from './lib/ats-providers.mjs';
 import { buildTitleFilter, buildDateWindow, buildLocationFilter, buildTitleLocationFilter } from './lib/role-filter.mjs';
 import { planScan } from './lib/scan-plan.mjs';
 import { buildDigest, buildDigestTsv } from './lib/digest.mjs';
+import { fetchStartupmapJobs, boardRoot, STARTUPMAP_URL } from './lib/startupmap.mjs';
 import { extractJobsFromHtml, extractJobsWithBrowser, createBrowserSession } from './lib/html-jobs.mjs';
 
 export { planScan };
@@ -103,21 +107,44 @@ function loadSeenCompanyRoles() {
   const seen = new Set();
   if (existsSync(APPLICATIONS_PATH)) {
     const text = readFileSync(APPLICATIONS_PATH, 'utf-8');
-    for (const match of text.matchAll(/\|[^|]+\|[^|]+\|\s*([^|]+)\s*\|\s*([^|]+)\s*\|/g)) {
+    for (const line of text.split('\n')) {
+      const match = line.match(/\|[^|]+\|[^|]+\|\s*([^|]+)\s*\|\s*([^|]+)\s*\|/);
+      if (!match) continue;
       const company = match[1].trim().toLowerCase();
       const role = match[2].trim().toLowerCase();
-      if (company && role && company !== 'company') {
-        seen.add(`${company}::${role}`);
-      }
+      if (!company || !role || company === 'company' || /^-+$/.test(company)) continue;
+      const baseKey = `${company}::${role}`;
+      seen.add(baseKey);
+      // Keep distinct LinkedIn jobIds distinct, mirroring dedup-tracker.mjs.
+      const id = line.match(/\bjobId=(\d+)\b/i)?.[1];
+      if (id) seen.add(`${baseKey}::jobId=${id}`);
     }
   }
   return seen;
 }
 
 // ── writers ─────────────────────────────────────────────────────────────
+// Minimal inbox used to seed data/pipeline.md when it is missing. Without
+// this, accepted offers were written to digests/history but silently never
+// reached the evaluation inbox.
+const PIPELINE_TEMPLATE = [
+  '# Pipeline — Pending Offers',
+  '',
+  '## Pendientes',
+  '',
+  '',
+  '## Procesadas',
+  '',
+  '',
+].join('\n');
+
 function appendToPipeline(offers) {
   if (offers.length === 0) return;
-  if (!existsSync(PIPELINE_PATH)) return;
+  if (!existsSync(PIPELINE_PATH)) {
+    mkdirSync(dirname(PIPELINE_PATH), { recursive: true });
+    writeFileSync(PIPELINE_PATH, PIPELINE_TEMPLATE, 'utf-8');
+    console.log(`Created missing inbox: ${PIPELINE_PATH}`);
+  }
 
   let text = readFileSync(PIPELINE_PATH, 'utf-8');
   const marker = '## Pendientes';
@@ -174,23 +201,36 @@ async function collectCompanyJobs(company, browserSession) {
     return { jobs: [], status: 'skipped', error: 'no careers_url', method: 'none' };
   }
 
+  // Shared fallback for a provider that failed (network error or schema
+  // change): fall through to the page itself instead of looking like an empty board.
+  async function fallbackFromPage(note) {
+    const html = await tryHtml(url, company.name);
+    if (html.jobs.length) return { ...html, status: 'ok', method: 'html', note, error: '' };
+    const browser = browserSession
+      ? await tryBrowser(url, company.name, browserSession)
+      : { jobs: [] };
+    if (browser.jobs.length) return { ...browser, status: 'ok', method: 'browser', note, error: '' };
+    return { jobs: [], status: 'error', error: note || 'provider fallback found nothing', method: 'none' };
+  }
+
   const provider = providerFor(company);
   if (provider) {
     try {
-      const jobs = await fetchFromProvider(provider, company.name);
-      // A provider that answered is authoritative: 0 jobs means the board is
-      // empty, not that we should go looking elsewhere.
+      const parseErrors = [];
+      const jobs = await fetchFromProvider(provider, company.name, (m) => parseErrors.push(m));
+      if (parseErrors.length) {
+        // A parse failure is NOT an authoritative empty board. Surface it and
+        // use the same page fallback as a network failure.
+        const note = parseErrors.join('; ');
+        console.error(`⚠️ ${company.name}: ${note}`);
+        return await fallbackFromPage(note);
+      }
+      // A provider that answered and parsed is authoritative: 0 jobs means
+      // the board is empty, not that we should go looking elsewhere.
       return { jobs, status: 'ok', method: provider.type, error: '' };
     } catch (err) {
       // Board moved or blocked — fall through to the page itself.
-      const providerError = err.message || String(err);
-      const html = await tryHtml(url, company.name);
-      if (html.jobs.length) return { ...html, method: 'html', note: providerError };
-      const browser = browserSession
-        ? await tryBrowser(url, company.name, browserSession)
-        : { jobs: [] };
-      if (browser.jobs.length) return { ...browser, method: 'browser', note: providerError };
-      return { jobs: [], status: 'error', error: providerError, method: 'none' };
+      return await fallbackFromPage(err.message || String(err));
     }
   }
 
@@ -249,9 +289,24 @@ export async function main() {
   const titleLocationFilter = buildTitleLocationFilter(config.location_filter);
   const dateWindow = buildDateWindow(days, new Date(`${date}T12:00:00Z`));
 
-  const targets = allCompanies
+  // ── discovery sources ───────────────────────────────────────────────
+  // startupmap.one aggregates the same ATS boards at startup scale. It is a
+  // discovery source, not a tracked company: its rows go through the same
+  // planScan/digest/pipeline path as a career page.
+  const smConfig = config.startupmap_source || {};
+  const sourceFlag = args.indexOf('--source');
+  const onlySource = sourceFlag !== -1 ? String(args[sourceFlag + 1] || '').toLowerCase() : null;
+  const startupmapEnabled =
+    smConfig.enabled !== false &&
+    !args.includes('--no-startupmap') &&
+    !filterCompany &&
+    onlySource !== 'tracked';
+  const skipTracked = onlySource === 'startupmap';
+
+  let targets = allCompanies
     .filter(c => c.enabled !== false)
     .filter(c => !filterCompany || c.name.toLowerCase().includes(filterCompany));
+  if (skipTracked) targets = [];
 
   console.log(`Scanning ${targets.length} companies (${allCompanies.length - targets.length} disabled/skipped)`);
   if (dryRun) console.log('(dry run — no files will be written)\n');
@@ -323,6 +378,85 @@ export async function main() {
   // Sequential pass: HTML and browser rendering.
   for (const company of pageTargets) {
     await processCompany(company);
+  }
+
+  // ── startupmap.one (discovery source) ───────────────────────────────
+  if (startupmapEnabled) {
+    try {
+      console.log('Fetching startupmap.one …');
+      const { jobs, meta } = await fetchStartupmapJobs({
+        cacheDir: join(ROOT, 'data', 'cache', 'startupmap'),
+        cacheHours: smConfig.cache_hours ?? 6,
+        forceRefresh: args.includes('--refresh'),
+        countries: smConfig.countries || ['Germany'],
+        requireProvenance: smConfig.require_provenance !== false,
+        log: (m) => console.log(m),
+      });
+      totalFound += jobs.length;
+      const plan = planScan({
+        jobs,
+        titleFilter, dateWindow, locationFilter, titleLocationFilter,
+        seenUrls, seenCompanyRoles,
+      });
+      for (const job of plan.accepted) {
+        accepted.push(job);
+        historyRows.push({ url: job.url, title: job.title, company: job.company, source: 'startupmap', status: 'added' });
+      }
+      for (const r of plan.rejected) {
+        if (r.reason === 'too_old' && r.job.url) {
+          historyRows.push({ url: r.job.url, title: r.job.title, company: r.job.company, source: 'startupmap', status: 'skipped_old' });
+        }
+      }
+      results.push({
+        name: 'startupmap.one',
+        careers_url: STARTUPMAP_URL,
+        status: plan.accepted.length ? 'ok' : 'no_roles',
+        error: '',
+        newCount: plan.accepted.length,
+        method: 'startupmap',
+        seen: jobs.length,
+      });
+
+      // One row per startup that produced a role, carrying its board root.
+      // The digest reads the careers link off these rows, and they are what
+      // you copy into tracked_companies to scan a company directly later.
+      const perStartup = new Map();
+      for (const job of plan.accepted) {
+        const entry = perStartup.get(job.company) || { count: 0, url: '', votes: new Map() };
+        entry.count++;
+        const root = boardRoot(job.url);
+        if (root) entry.votes.set(root, (entry.votes.get(root) || 0) + 1);
+        perStartup.set(job.company, entry);
+      }
+      for (const [name, entry] of perStartup) {
+        const best = [...entry.votes.entries()].sort((a, b) => b[1] - a[1])[0];
+        results.push({
+          name,
+          careers_url: best ? best[0] : '',
+          status: 'ok',
+          error: '',
+          newCount: entry.count,
+          method: 'startupmap',
+          seen: 0,
+        });
+      }
+      console.log(
+        `  startupmap.one: ${jobs.length} German roles from ${meta.startups} startups ` +
+        `(${meta.total} roles indexed) → ${plan.accepted.length} new matches`
+      );
+    } catch (err) {
+      const message = err.message || String(err);
+      errors.push({ company: 'startupmap.one', error: message });
+      results.push({
+        name: 'startupmap.one',
+        careers_url: STARTUPMAP_URL,
+        status: 'error',
+        error: message,
+        newCount: 0,
+        method: 'startupmap',
+        seen: 0,
+      });
+    }
   }
 
   if (browserSession) await browserSession.close();

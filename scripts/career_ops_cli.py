@@ -97,17 +97,36 @@ def bold(text: str) -> str:
     return color(text, "1")
 
 
+def _script_path(script: str) -> str:
+    """Resolve a bare script name to its path under scripts/.
+
+    Callers may pass either a bare name (``scan.mjs``) or an explicit
+    repo-relative path (``scripts/foo.mjs``); only the former needs prefixing.
+    """
+    if "/" not in script and "\\" not in script:
+        return f"scripts/{script}"
+    return script
+
+
 def run_node(script: str, *args: str) -> subprocess.CompletedProcess:
     """Run a Node.js script from project root.
 
     Args:
-        script: Filename of the .mjs script.
+        script: Filename of the .mjs script (bare name or scripts/... path).
         *args: Additional CLI arguments.
 
     Returns:
         CompletedProcess with stdout/stderr captured.
     """
-    cmd = ["node", script, *args]
+    cmd = ["node", _script_path(script), *args]
+    return subprocess.run(
+        cmd, cwd=str(PROJECT_ROOT), capture_output=True, text=True
+    )
+
+
+def run_python(script: str, *args: str) -> subprocess.CompletedProcess:
+    """Run a Python script from project root (interpreter added once)."""
+    cmd = [sys.executable, _script_path(script), *args]
     return subprocess.run(
         cmd, cwd=str(PROJECT_ROOT), capture_output=True, text=True
     )
@@ -428,9 +447,14 @@ def cmd_scan() -> None:
     else:
         print(red("❌ Scan failed:"))
         print(result.stderr)
-        # Suggest the user check portals.yml
-        if "Cannot find module" in result.stderr:
-            print(yellow("\n💡 Try: npm install"))
+        # Surface the real failure instead of masking it behind a generic
+        # "Try: npm install" hint. A missing script path and a missing npm
+        # dependency are different problems.
+        if "Cannot find module" in result.stderr or "MODULE_NOT_FOUND" in result.stderr:
+            missing = re.search(r"Cannot find module '([^']+)'", result.stderr)
+            detail = f": {missing.group(1)}" if missing else ""
+            print(yellow(f"\n💡 Node could not load a module{detail}. See the error above; "
+                         "install with npm install only if it is a third-party package."))
 
 
 def cmd_evaluate(url: str, report_num: Optional[int] = None) -> dict:
@@ -870,7 +894,7 @@ def cmd_health(args) -> None:
     """Check if job postings are still live and applyable."""
     print(bold("🏥 Checking application health...\n"))
     
-    cmd = ["node", "scripts/check-application-health.mjs"]
+    cmd = ["check-application-health.mjs"]
     if args.url:
         cmd.extend(["--url", args.url])
     if args.file:
@@ -888,8 +912,8 @@ def cmd_weekly(args) -> None:
     """German market weekly workflow."""
     print(bold(f"📅 Weekly workflow: {args.weekly_cmd}...\n"))
     
-    cmd = [sys.executable, "scripts/weekly-workflow.py", args.weekly_cmd]
-    result = run_node(*cmd)
+    cmd = ["scripts/weekly-workflow.py", args.weekly_cmd]
+    result = run_python(*cmd)
     print(result.stdout)
     if result.returncode != 0:
         print(red(result.stderr))

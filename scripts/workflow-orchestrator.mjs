@@ -21,6 +21,7 @@ import os from 'os';
 import yaml from 'js-yaml';
 import { loadResumeSource } from './resume-source.mjs';
 import { isValidJobUrl } from './lib/scan-plan.mjs';
+import { countDigestOffers } from './lib/digest.mjs';
 import {
   parseInbox,
   parseScore,
@@ -247,7 +248,9 @@ async function cmdScan(o) {
   const digest = join(ROOT, 'data', 'daily-scans', `${manifest.date}.tsv`);
   let newOffers = 0;
   if (existsSync(digest)) {
-    newOffers = readFileSync(digest, 'utf8').split('\n').filter((l) => /^https?:\/\//.test(l.trim())).length;
+    // Digest TSV rows are date-first with the URL in column 5 (index 5).
+    // Testing /^https?:\/\// on the whole line silently yielded 0 for every run.
+    newOffers = countDigestOffers(readFileSync(digest, 'utf8'));
   }
   manifest.counts.scanNewOffers = newOffers;
   setPhase(manifest, 'scan', result.code === 0 ? 'ok' : 'error', `exit=${result.code}, newOffers=${newOffers}`);
@@ -562,7 +565,8 @@ async function cmdReadiness(o) {
       letterPdf: pdfFacts(item.letterPdf || ''),
       distinctNames: Boolean(item.cvPdf && item.letterPdf && item.cvPdf !== item.letterPdf),
       syncClean: syncOk && manifest.baseline.poppler,
-      verifyDeltaOk: true,
+      // Start pessimistic: only a clean dry-run diff may flip this to true.
+      verifyDeltaOk: false,
       stagedRow: false,
       mergeOk: false,
     };
@@ -595,16 +599,41 @@ async function cmdReadiness(o) {
       item.stagedTsv = name;
     }
 
+    // 1) Dry-run the writers first. A parse/schema problem must be visible as
+    //    a dirty verify delta BEFORE anything is written to the canonical tracker.
     for (const script of INTEGRITY) {
-      const result = await nodeScript(script);
-      if (result.code !== 0 && script !== 'verify-pipeline.mjs') {
+      if (script === 'verify-pipeline.mjs') continue; // read-only, no dry-run flag
+      const result = await nodeScript(script, ['--dry-run']);
+      if (result.code !== 0) {
         mergeCode = result.code;
         break;
       }
     }
-    const finalVerify = await nodeScript('verify-pipeline.mjs');
-    verifyDelta = diffVerify(manifest.baseline.verifyOutput || '', finalVerify.stdout + finalVerify.stderr);
-    mergeCode = mergeCode ?? 0;
+    const dryVerify = await nodeScript('verify-pipeline.mjs');
+    verifyDelta = diffVerify(manifest.baseline.verifyOutput || '', dryVerify.stdout + dryVerify.stderr);
+
+    // 2) Commit only when the dry-run was clean. On a failed commit, restore
+    //    the pre-run tracker from the snapshot instead of leaving a partial merge.
+    if (mergeCode === null && !verifyDelta.ok) {
+      mergeCode = 1; // dirty dry-run delta: block, do not write
+      log(dir, 'readiness: dry-run verify delta dirty — refusing to write tracker');
+    } else if (mergeCode === null) {
+      for (const script of INTEGRITY) {
+        const result = await nodeScript(script);
+        if (result.code !== 0 && script !== 'verify-pipeline.mjs') {
+          mergeCode = result.code;
+          break;
+        }
+      }
+      if (mergeCode !== null) {
+        writeFileSync(appsPath, beforeApps, 'utf8');
+        log(dir, 'readiness: integrity commit failed — restored applications.md from snapshot');
+      } else {
+        const finalVerify = await nodeScript('verify-pipeline.mjs');
+        verifyDelta = diffVerify(manifest.baseline.verifyOutput || '', finalVerify.stdout + finalVerify.stderr);
+      }
+    }
+    if (mergeCode === null) mergeCode = 0;
     const afterRows = parseTrackerRows(readFileSync(appsPath, 'utf8'));
     const beforeCount = parseTrackerRows(beforeApps).length;
     unexpectedChanges = Math.abs(afterRows.length - beforeCount - mergeable.length);
