@@ -8,7 +8,7 @@
  * teal/purple gradient header).
  *
  * Usage:
- *   node generate-cover-letter-pdf.mjs <input.md> [output.pdf] [--format=a4|letter]
+ *   node generate-cover-letter-pdf.mjs <input.md> [output.pdf] [--format=a4|letter] [--lang=en|de]
  *   node generate-cover-letter-pdf.mjs output/cover-letter-helsing.md
  *   node generate-cover-letter-pdf.mjs output/cover-letter-helsing.md output/helsing.pdf
  *   node generate-cover-letter-pdf.mjs --all          # Convert ALL .md cover letters in output/
@@ -344,7 +344,7 @@ async function ensureStyleTag(mdPath) {
  * @param {string} format - Page format: 'a4' or 'letter'.
  * @returns {Promise<{ outputPath: string, pageCount: number, size: number }>}
  */
-async function convertOne(inputPath, outputPath, format = 'a4') {
+async function convertOne(inputPath, outputPath, format = 'a4', lang = 'en') {
   const profile = await loadProfile();
   const templatePath = resolve(__dirname, 'templates/cover-letter-template.html');
 
@@ -367,6 +367,10 @@ async function convertOne(inputPath, outputPath, format = 'a4') {
   // Parse header metadata and body
   const { meta, bodyStartIdx } = parseMetaHeader(lines);
   let bodyMd = lines.slice(bodyStartIdx).join('\n');
+  // The style-guide version tag is an HTML comment at the end of the file. It is
+  // metadata, not letter content, and it would otherwise block the signature
+  // strip below (which anchors on the end of the string).
+  bodyMd = bodyMd.replace(/\n*<!--[\s\S]*?-->\s*$/g, '');
   // Strip a trailing signature block that duplicates the template's own closing
   // (salutation + name line). The template renders CLOSING_LINE + NAME as the
   // single signature, so the body must end at the last content paragraph.
@@ -389,8 +393,9 @@ async function convertOne(inputPath, outputPath, format = 'a4') {
   // Detect signature block — look for "Best regards" or similar at end
   // We keep it inside the body HTML as-is; the template's signature slot
   // is for the structured contact footer only.
+  const isGerman = lang === 'de';
   const signatureHtml = `
-    <p>Best regards,</p>
+    <p>${isGerman ? 'Mit freundlichen Grüßen,' : 'Best regards,'}</p>
     <div class="name">${profile.name}</div>
     <div class="contact-links">${[profile.email, profile.phone, profile.linkedin, profile.github].filter(Boolean).join(' | ')}</div>
   `;
@@ -409,7 +414,7 @@ async function convertOne(inputPath, outputPath, format = 'a4') {
   html = html.replace(/\{\{NATIONALITY\}\}/g, profile.nationality);
   html = html.replace(/\{\{LINKEDIN\}\}/g, profile.linkedin);
   html = html.replace(/\{\{GITHUB\}\}/g, profile.github);
-  html = html.replace(/\{\{LANG\}\}/g, 'en');
+  html = html.replace(/\{\{LANG\}\}/g, lang);
   html = html.replace('{{META_ROWS}}', metaRowsHtml);
   html = html.replace(/\{\{BODY\}\}/g, () => bodyHtml);
   html = html.replace('{{SIGNATURE}}', ''); // Signature is already in body text
@@ -424,9 +429,9 @@ async function convertOne(inputPath, outputPath, format = 'a4') {
   html = html.replace(/\{\{CONTACT_PERSON\}\}/g, meta['Contact Person'] || '');
   html = html.replace(/\{\{COMPANY_ADDRESS\}\}/g, meta['Company Address'] || '');
   html = html.replace(/\{\{SUBJECT\}\}/g, meta.Subject || '');
-  html = html.replace(/\{\{SALUTATION\}\}/g, 'Dear Hiring Manager,');
-  html = html.replace(/\{\{CLOSING_LINE\}\}/g, 'Best regards,');
-  html = html.replace(/\{\{ANLAGEN\}\}/g, 'Lebenslauf');
+  html = html.replace(/\{\{SALUTATION\}\}/g, isGerman ? 'Sehr geehrte Damen und Herren,' : 'Dear Hiring Manager,');
+  html = html.replace(/\{\{CLOSING_LINE\}\}/g, isGerman ? 'Mit freundlichen Grüßen,' : 'Best regards,');
+  html = html.replace(/\{\{ANLAGEN\}\}/g, isGerman ? 'Lebenslauf' : 'CV');
 
 
   // Resolve font paths to absolute file:// URLs
@@ -549,12 +554,15 @@ async function main() {
   const args = process.argv.slice(2);
 
   let format = 'a4';
+  let lang = 'en';
   const positional = [];
   let allMode = false;
 
   for (const arg of args) {
     if (arg.startsWith('--format=')) {
       format = arg.split('=')[1].toLowerCase();
+    } else if (arg.startsWith('--lang=')) {
+      lang = arg.split('=')[1].toLowerCase();
     } else if (arg === '--all') {
       allMode = true;
     } else {
@@ -565,6 +573,10 @@ async function main() {
   // Validate format
   if (!['a4', 'letter'].includes(format)) {
     console.error(`❌ Invalid format "${format}". Use: a4, letter`);
+    process.exit(1);
+  }
+  if (!['en', 'de'].includes(lang)) {
+    console.error(`❌ Invalid language "${lang}". Use: en, de`);
     process.exit(1);
   }
 
@@ -605,7 +617,7 @@ async function main() {
       }
 
       try {
-        await convertOne(mdPath, pdfPath, format);
+        await convertOne(mdPath, pdfPath, format, lang);
         converted++;
       } catch (err) {
         console.error(`  ❌ ${f}: ${err.message}`);
@@ -622,7 +634,7 @@ async function main() {
 📄 generate-cover-letter-pdf.mjs — Markdown Cover Letter → PDF
 
 Usage:
-  node generate-cover-letter-pdf.mjs <input.md> [output.pdf] [--format=a4|letter]
+  node generate-cover-letter-pdf.mjs <input.md> [output.pdf] [--format=a4|letter] [--lang=en|de]
   node generate-cover-letter-pdf.mjs --all          # Convert ALL .md in output/
 
 Examples:
@@ -647,7 +659,7 @@ Examples:
   console.log(`📁 Output: ${basename(outputPath)}`);
   console.log(`📏 Format: ${format.toUpperCase()}\n`);
 
-  await convertOne(inputPath, outputPath, format);
+  await convertOne(inputPath, outputPath, format, lang);
 }
 
 main().catch((err) => {

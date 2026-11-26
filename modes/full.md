@@ -2,6 +2,9 @@
 
 Runs the ENTIRE pipeline in one command: scan → evaluate → pipeline → PDF → tracker (via Gmail).
 
+> For the complete one-go run including tailored resume + cover letter PDFs and
+> the application-readiness gate, use `modes/workflow.md` (`/career-ops workflow`).
+
 ## Workflow
 
 1. **Scan** — Run `node scripts/scan.mjs` (zero-token portal scanner). New offers are appended to `data/pipeline.md` Pending section. If 0 new offers, report and continue (Gmail sync still runs).
