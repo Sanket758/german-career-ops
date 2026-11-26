@@ -315,6 +315,14 @@ export function ApplicationTable({
                   <tr
                     key={app.id}
                     onClick={() => onSelectApp(app)}
+                    tabIndex={0}
+                    aria-label={`Open details for ${app.company} — ${app.role}`}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        onSelectApp(app);
+                      }
+                    }}
                     className={cn(
                       'group border-b border-border-primary/40 cursor-pointer transition-colors',
                       compact ? 'hover:bg-bg-card-hover/50' : 'hover:bg-bg-card-hover/80'
@@ -478,6 +486,7 @@ function FilterPill({
   return (
     <button
       onClick={onClick}
+      aria-pressed={active}
       className={cn(
         'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[10px] font-mono font-semibold border transition-all',
         active

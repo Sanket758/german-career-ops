@@ -9,7 +9,7 @@ import {
   MessageSquareText,
   Search,
 } from 'lucide-react';
-import { generateCoverLetter, researchCompany } from '../../data/api';
+import { generateCoverLetter, researchCompany, artifactUrl } from '../../data/api';
 import { cn } from '../../utils/cn';
 import {
   ActionButton,
@@ -110,8 +110,7 @@ export function CoverLetterPanel() {
   const isGenerating = status === 'loading';
   const hasSuccess = status === 'success' && generatedMd.length > 0;
 
-  const pdfHref =
-    generatedPdf && (generatedPdf.startsWith('http') ? generatedPdf : `http://localhost:3001${generatedPdf}`);
+  const pdfHref = generatedPdf ? artifactUrl(generatedPdf) : '';
 
   return (
     <Panel className="h-full">

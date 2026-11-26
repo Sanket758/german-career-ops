@@ -8,8 +8,8 @@ import path from 'node:path';
 export const SANDBOX_ROOT =
   process.env.E2E_SANDBOX_ROOT || '/tmp/opencode/jobtrackr-e2e';
 
-/** The API the dashboard talks to (hard-coded in dashboard/src/data/api.ts). */
-export const API_BASE = 'http://localhost:3001';
+/** The API the dashboard talks to (matches playwright.config.ts / BASE_URL). */
+export const API_BASE = process.env.E2E_API_BASE || 'http://127.0.0.1:3001';
 
 /**
  * Restore the pristine tracker snapshot so mutating tests never leak state

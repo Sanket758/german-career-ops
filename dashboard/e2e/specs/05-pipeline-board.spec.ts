@@ -9,6 +9,11 @@ import { fetchApplications, type RawApplication } from '../helpers/sandbox';
  * The pipeline board is the visual funnel of the tracker — every stage must
  * carry exactly the applications the API reports for that status.
  */
+/** Company names can contain regex characters (e.g. "Searchability®"). */
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 test.describe('Feature: Pipeline board', () => {
   let dash: Dashboard;
   let apps: RawApplication[];
@@ -52,19 +57,21 @@ test.describe('Feature: Pipeline board', () => {
 
     await card.click();
 
-    const dialog = page.getByRole('dialog', { name: new RegExp(company) });
+    const dialog = page.getByRole('dialog', { name: new RegExp(escapeRegExp(company)) });
     await expect(dialog).toBeVisible();
     await expect(dialog.getByRole('heading', { name: company })).toBeVisible();
   });
 
-  test('hides the SKIP stage from the board', async () => {
+  test('respects the sidebar Show Skipped switch on the board', async () => {
     const skipped = apps.filter((a) => a.status === 'SKIP');
     test.skip(skipped.length === 0, 'tracker has no SKIP rows');
 
-    // The sidebar "Show Skipped" switch only affects the table today — the
-    // board keeps its own default of hiding SKIP.
-    await dash.toggle('Show Skipped').click();
+    // The board now consumes the shared SidebarConfig (App.tsx wires `config`):
+    // SKIP is hidden by default and appears when the sidebar toggle is on.
     await expect(dash.pipelineColumn('SKIP')).toHaveCount(0);
     await expect(dash.page.getByText('7 stages')).toBeVisible();
+    await dash.toggle('Show Skipped').click();
+    await expect(dash.pipelineColumn('SKIP')).toBeVisible();
+    await expect(dash.page.getByText('8 stages')).toBeVisible();
   });
 });

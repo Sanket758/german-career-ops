@@ -9,6 +9,11 @@ import { fetchApplications, resetSandboxTracker } from '../helpers/sandbox';
  * The detail modal is how a single application is inspected and how a
  * status transition is recorded back into the tracker.
  */
+/** Company/role strings contain regex characters like parentheses. */
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 test.describe('Feature: Application detail modal', () => {
   let dash: Dashboard;
 
@@ -31,7 +36,7 @@ test.describe('Feature: Application detail modal', () => {
     await dash.dataRows.filter({ hasText: target.company }).first().click();
 
     const dialog = page.getByRole('dialog', {
-      name: new RegExp(`${target.company} — ${target.role}`),
+      name: new RegExp(`${escapeRegExp(target.company)} — ${escapeRegExp(target.role)}`),
     });
     await expect(dialog).toBeVisible();
     await expect(dialog.getByRole('heading', { name: target.company })).toBeVisible();

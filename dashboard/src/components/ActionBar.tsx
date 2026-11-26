@@ -1,33 +1,40 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Mail,
   Radar,
-  FileText,
   RefreshCw,
   CheckCircle,
   AlertCircle,
   Loader2,
 } from 'lucide-react';
-import { triggerGmailSync, triggerScan, generateCV } from '../data/api';
+import { triggerGmailSync, triggerScan } from '../data/api';
 import { cn } from '../utils/cn';
 
 interface ActionBarProps {
   onDataRefresh: () => void;
   apiConnected: boolean;
-  /** Company to use for the quick Generate CV action (falls back to a default). */
+  /** @deprecated Retired with the 410 /api/generate-cv endpoint; ignored. */
   preferredCompany?: string;
 }
 
 type ActionStatus = 'idle' | 'loading' | 'success' | 'error';
 
-export function ActionBar({ onDataRefresh, apiConnected, preferredCompany = 'Sanket' }: ActionBarProps) {
+export function ActionBar({ onDataRefresh, apiConnected }: ActionBarProps) {
   const [gmailStatus, setGmailStatus] = useState<ActionStatus>('idle');
   const [scanStatus, setScanStatus] = useState<ActionStatus>('idle');
-  const [cvStatus, setCvStatus] = useState<ActionStatus>('idle');
   const [message, setMessage] = useState<string | null>(null);
+  const timers = useRef<number[]>([]);
+
+  // Track every timer so unmounting never triggers post-unmount state updates.
+  const later = (fn: () => void, ms: number) => {
+    timers.current.push(window.setTimeout(fn, ms));
+  };
+  useEffect(() => () => {
+    timers.current.forEach((id) => window.clearTimeout(id));
+  }, []);
 
   const settle = (setter: (s: ActionStatus) => void, status: ActionStatus) => {
-    setTimeout(() => {
+    later(() => {
       setter(status);
       setMessage(null);
     }, 5000);
@@ -40,7 +47,7 @@ export function ActionBar({ onDataRefresh, apiConnected, preferredCompany = 'San
       const result = await triggerGmailSync();
       setGmailStatus('success');
       setMessage(result.message);
-      setTimeout(() => {
+      later(() => {
         onDataRefresh();
         setGmailStatus('idle');
         setMessage(null);
@@ -59,7 +66,7 @@ export function ActionBar({ onDataRefresh, apiConnected, preferredCompany = 'San
       const result = await triggerScan();
       setScanStatus(['info', 'started', 'running'].includes(result.status) ? 'success' : 'error');
       setMessage(result.message);
-      setTimeout(() => {
+      later(() => {
         onDataRefresh();
         setScanStatus('idle');
         setMessage(null);
@@ -71,29 +78,7 @@ export function ActionBar({ onDataRefresh, apiConnected, preferredCompany = 'San
     }
   };
 
-  const handleGenerateCV = async () => {
-    setCvStatus('loading');
-    setMessage(null);
-    try {
-      const result = await generateCV({ company: preferredCompany, lang: 'both' });
-      const okCount = result.results.filter((r) => !r.error).length;
-      const ok = result.success && okCount > 0;
-      setCvStatus(ok ? 'success' : 'error');
-      setMessage(ok
-        ? `CV generated — ${okCount} file${okCount > 1 ? 's' : ''} in output/`
-        : 'CV generation failed — check the API server');
-      setTimeout(() => {
-        setCvStatus('idle');
-        setMessage(null);
-      }, 6000);
-    } catch {
-      setCvStatus('error');
-      setMessage('CV generation failed');
-      settle(setCvStatus, 'idle');
-    }
-  };
-
-  const hasError = gmailStatus === 'error' || scanStatus === 'error' || cvStatus === 'error';
+  const hasError = gmailStatus === 'error' || scanStatus === 'error';
 
   return (
     <div className="overflow-hidden rounded-panel border border-border-primary/60 bg-bg-card/60 shadow-card shadow-inset-top backdrop-blur-xl transition-all duration-300">
@@ -101,7 +86,7 @@ export function ActionBar({ onDataRefresh, apiConnected, preferredCompany = 'San
         <div>
           <h3 className="text-sm font-semibold tracking-tight text-text-primary">Mission Actions</h3>
           <p className="font-mono text-[9px] uppercase tracking-widest text-text-dim">
-            Sync · Scan · Generate
+            Sync · Scan · Reload
           </p>
         </div>
         <div className={cn(
@@ -131,15 +116,7 @@ export function ActionBar({ onDataRefresh, apiConnected, preferredCompany = 'San
           accent="accent"
         />
 
-        {/* Generate CV */}
-        <ActionButton
-          icon={<FileText className="h-3.5 w-3.5" />}
-          label="Generate CV"
-          description="Tailored CV — German + English"
-          status={cvStatus}
-          onClick={handleGenerateCV}
-          accent="cyan"
-        />
+        {/* CV generation is retired — build CVs with the external workflow. */}
 
         {/* Reload data */}
         <div className="pt-2">

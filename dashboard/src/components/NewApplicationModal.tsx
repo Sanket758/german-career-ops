@@ -63,7 +63,9 @@ export function NewApplicationModal({ onClose, onCreated }: NewApplicationModalP
       company: company.trim(),
       role: role.trim(),
       status,
-      notes: url.trim() || notes.trim() || undefined,
+      notes: notes.trim() || undefined,
+      // Persist as a real tracker column; never fold into notes.
+      job_url: url.trim() || undefined,
     });
 
     setSaving(false);
@@ -182,7 +184,7 @@ export function NewApplicationModal({ onClose, onCreated }: NewApplicationModalP
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               rows={2}
-              placeholder="Optional context — stored when no URL is given"
+              placeholder="Optional context about this application"
               className="w-full resize-none rounded-lg border border-border-secondary/70 bg-bg-input/50 px-3 py-2 text-xs text-text-primary placeholder:text-text-dim focus:outline-none focus:border-accent/50 focus:ring-2 focus:ring-accent/20"
             />
           </label>

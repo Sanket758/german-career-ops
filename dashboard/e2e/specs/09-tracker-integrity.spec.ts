@@ -45,10 +45,10 @@ test.describe('Feature: Tracker integrity', () => {
     const pageErrors: string[] = [];
     page.on('pageerror', (e) => pageErrors.push(e.message));
 
-    // Note: the tracker parser drops empty cells, so the score has to be a
-    // placeholder ("N/A") rather than an empty column.
+    // The shared tracker-store parser keeps empty cells in place, so an
+    // empty score column no longer shifts "Applied" into the PDF column.
     appendTrackerRow(
-      '| 9002 | 2026-10-20 | Score-less GmbH | No Score Role | N/A | Applied | ❌ | N/A | no score |',
+      '| 9002 | 2026-10-20 | Score-less GmbH | No Score Role |  | Applied | ❌ | N/A | no score |',
     );
 
     await dash.open();

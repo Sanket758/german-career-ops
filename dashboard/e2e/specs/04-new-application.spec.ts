@@ -67,6 +67,9 @@ test.describe('Feature: Create a new application', () => {
     expect(created).toBeDefined();
     expect(created?.role).toBe(role);
     expect(created?.status).toBe('Evaluated');
+    // The URL is persisted as its own column, not folded into notes.
+    expect(created?.job_url).toBe('https://jobs.example.com/e2e-test-gmbh');
+    expect(created?.notes ?? '').not.toContain('https://jobs.example.com');
   });
 
   test('creates an application with a chosen initial status', async () => {
