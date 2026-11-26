@@ -6,7 +6,7 @@ import {
   HardDrive,
   RefreshCw,
 } from 'lucide-react';
-import { fetchOutputFiles } from '../../data/api';
+import { fetchOutputFiles, artifactUrl } from '../../data/api';
 import type { OutputFile } from '../../data/api';
 import { cn } from '../../utils/cn';
 import { ErrorBar, GhostButton, Panel, PanelHeader, Spinner } from './ui';
@@ -100,9 +100,7 @@ export function OutputFilesPanel() {
       ) : (
         <div className="grid grid-cols-1 gap-3 p-5 sm:grid-cols-2 xl:grid-cols-3">
           {files.map((file, i) => {
-            const href =
-              file.url &&
-              (file.url.startsWith('http') ? file.url : `http://localhost:3001${file.url}`);
+            const href = file.url ? artifactUrl(file.url) : '';
 
             return (
               <div

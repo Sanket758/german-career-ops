@@ -9,7 +9,6 @@ import {
   FileSearch,
   FileText,
   Loader2,
-  MapPin,
   MessageSquare,
   Paperclip,
   Send,
@@ -19,7 +18,7 @@ import {
 } from 'lucide-react';
 import type { Application, ApplicationStatus } from '../types';
 import { PriorityBadge, ScoreBadge, StatusBadge } from './StatusBadge';
-import { updateApplicationStatus, generateCV, generateCoverLetter } from '../data/api';
+import { updateApplicationStatus, generateCoverLetter, artifactUrl } from '../data/api';
 import { cn } from '../utils/cn';
 
 interface ApplicationDetailProps {
@@ -117,7 +116,6 @@ export function ApplicationDetail({ application: app, onClose, onStatusChange }:
   const [error, setError] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [applied, setApplied] = useState(false);
-  const [cvState, setCvState] = useState<{ loading: boolean; error?: string; result?: string }>({ loading: false });
   const [clState, setClState] = useState<{ loading: boolean; error?: string; result?: string }>({ loading: false });
 
   // Re-sync local state when the viewed application changes
@@ -128,7 +126,6 @@ export function ApplicationDetail({ application: app, onClose, onStatusChange }:
     setMenuOpen(false);
     setSaving(false);
     setApplied(false);
-    setCvState({ loading: false });
     setClState({ loading: false });
   }, [app]);
 
@@ -187,22 +184,6 @@ export function ApplicationDetail({ application: app, onClose, onStatusChange }:
     }
   };
 
-  const handleGenerateCV = async () => {
-    setCvState({ loading: true });
-    const result = await generateCV({ company: app.company, role: app.role });
-    if (!result.success || result.results.length === 0) {
-      setCvState({ loading: false, error: 'CV generation failed — check the API server.' });
-      return;
-    }
-    const first = result.results[0];
-    if (first.error) {
-      setCvState({ loading: false, error: first.error });
-      return;
-    }
-    const href = first.pdf && (first.pdf.startsWith('http') ? first.pdf : `http://localhost:3001${first.pdf}`);
-    setCvState({ loading: false, result: href || undefined });
-  };
-
   const handleGenerateCoverLetter = async () => {
     setClState({ loading: true });
     const result = await generateCoverLetter({ company: app.company, role: app.role, jobUrl: app.jobUrl || undefined });
@@ -210,7 +191,7 @@ export function ApplicationDetail({ application: app, onClose, onStatusChange }:
       setClState({ loading: false, error: result.error || 'Cover letter generation failed — check the API server.' });
       return;
     }
-    const href = result.pdf && (result.pdf.startsWith('http') ? result.pdf : `http://localhost:3001${result.pdf}`);
+    const href = result.pdf ? artifactUrl(result.pdf) : '';
     setClState({ loading: false, result: href || undefined });
   };
 
@@ -261,6 +242,8 @@ export function ApplicationDetail({ application: app, onClose, onStatusChange }:
             <button
               onClick={() => setMenuOpen((o) => !o)}
               disabled={saving}
+              aria-haspopup="menu"
+              aria-expanded={menuOpen}
               className={cn(
                 'inline-flex items-center gap-2 pl-2 pr-2.5 py-1.5 rounded-md border text-[11px] font-mono font-semibold tracking-wide transition-all',
                 meta.bg,
@@ -284,7 +267,7 @@ export function ApplicationDetail({ application: app, onClose, onStatusChange }:
               <>
                 {/* Click-catcher behind the menu */}
                 <div className="fixed inset-0 z-10" onClick={() => setMenuOpen(false)} />
-                <div className="absolute left-0 top-full mt-1.5 z-20 w-48 rounded-lg border border-border-primary bg-bg-card shadow-panel py-1 animate-fade-in">
+                <div role="menu" aria-label="Application status" className="absolute left-0 top-full mt-1.5 z-20 w-48 rounded-lg border border-border-primary bg-bg-card shadow-panel py-1 animate-fade-in">
                   {STATUS_ORDER.map((s) => {
                     const m = STATUS_META[s];
                     return (
@@ -341,7 +324,6 @@ export function ApplicationDetail({ application: app, onClose, onStatusChange }:
 
         {/* Details grid */}
         <div className="px-6 py-5 grid grid-cols-2 gap-x-6 gap-y-4">
-          <DetailItem icon={<MapPin className="w-4 h-4" />} label="Location" value="Berlin, Germany" />
           <DetailItem icon={<Calendar className="w-4 h-4" />} label="Applied" value={app.date} />
           <DetailItem
             icon={<TrendingUp className="w-4 h-4" />}
@@ -471,19 +453,9 @@ export function ApplicationDetail({ application: app, onClose, onStatusChange }:
             </button>
           </div>
 
+          {/* Tailored CV generation is retired (POST /api/generate-cv is 410) —
+              CVs are built with the external workflow. */}
           <div className="flex items-center gap-3">
-            <button
-              onClick={handleGenerateCV}
-              disabled={cvState.loading}
-              className="flex-1 inline-flex items-center justify-center gap-2 py-2 rounded-lg border border-border-primary text-[11px] text-text-secondary hover:bg-bg-secondary/50 hover:text-text-primary transition-colors"
-            >
-              {cvState.loading ? (
-                <Loader2 className="w-3 h-3 animate-spin" />
-              ) : (
-                <FileText className="w-3 h-3" />
-              )}
-              {cvState.loading ? 'Generating CV…' : 'Tailored CV'}
-            </button>
             <button
               onClick={handleGenerateCoverLetter}
               disabled={clState.loading}
@@ -498,23 +470,8 @@ export function ApplicationDetail({ application: app, onClose, onStatusChange }:
             </button>
           </div>
 
-          {cvState.error && (
-            <p className="text-[10px] text-loss">{cvState.error}</p>
-          )}
           {clState.error && (
             <p className="text-[10px] text-loss">{clState.error}</p>
-          )}
-          {cvState.result && (
-            <a
-              href={cvState.result}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 text-[11px] text-gain hover:text-gain/80 font-medium"
-            >
-              <FileText className="w-3 h-3" />
-              CV ready — open PDF
-              <ArrowUpRight className="w-3 h-3" />
-            </a>
           )}
           {clState.result && (
             <a

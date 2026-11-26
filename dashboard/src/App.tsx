@@ -18,6 +18,7 @@ import {
   fetchBurnList,
   fetchSession,
   checkApiHealth,
+  BASE_URL,
 } from './data/api';
 import {
   applications as mockApplications,
@@ -55,8 +56,15 @@ function extractUrl(text: string | undefined | null): string {
     url = url.replace(/^[^a-zA-Z0-9./-]+/, '').trim();
   }
   
-  if (url && !url.startsWith('http')) {
-    return `http://localhost:3001/${url}`;
+  if (url && !/^https?:\/\//i.test(url)) {
+    const relative = url.replace(/^\.\//, '').replace(/^\/+/, '');
+    // Reports/PDFs are no longer blanket-mounted: route them through the
+    // authenticated, basename-validated artifact endpoints.
+    const matchArtifact = relative.match(/^(reports|output)\/([^/]+)$/);
+    if (matchArtifact) {
+      return `${BASE_URL}/api/${matchArtifact[1]}/${encodeURIComponent(matchArtifact[2])}`;
+    }
+    return `${BASE_URL}/${relative}`;
   }
   return url;
 }
@@ -515,6 +523,7 @@ export default function App() {
               <PipelineView
                 applications={applications}
                 onSelectApp={setSelectedApp}
+                config={config}
               />
             </div>
           )}

@@ -10,7 +10,9 @@
  * throwaway sandbox root that mirrors the repo layout:
  *
  *   <sandbox>/dashboard/server/api.mjs   (copy — its __dirname decides the root)
- *   <sandbox>/dashboard/node_modules     (symlink — express/cors come from the repo)
+ *   <sandbox>/scripts/lib/*.mjs          (copies — the shared tracker modules
+ *                                        imported by api.mjs relative to itself)
+ *   <sandbox>/dashboard/node_modules     (symlink — express comes from the repo)
  *   <sandbox>/data/                      (seeded copy of the real data dir)
  *   <sandbox>/config/                    (seeded copy of config/profile.yml)
  *   <sandbox>/.pristine/                 (pre-seed snapshot used to reset state)
@@ -89,7 +91,7 @@ function ensureDir(dir) {
 export function prepareSandbox() {
   fs.rmSync(SANDBOX_ROOT, { recursive: true, force: true });
 
-  for (const dir of ['data', 'config', 'output', 'reports', 'dashboard/server', '.pristine']) {
+  for (const dir of ['data', 'config', 'output', 'reports', 'dashboard/server', 'scripts/lib', '.pristine']) {
     ensureDir(path.join(SANDBOX_ROOT, dir));
   }
 
@@ -99,6 +101,15 @@ export function prepareSandbox() {
     path.join(DASHBOARD_DIR, 'server/api.mjs'),
     path.join(SANDBOX_ROOT, 'dashboard/server/api.mjs'),
   );
+
+  // api.mjs imports the shared tracker modules via ../../scripts/lib/…; copy
+  // the same modules into the sandbox so the server under test is identical.
+  for (const file of ['tracker-rules.mjs', 'tracker-store.mjs']) {
+    fs.copyFileSync(
+      path.join(PROJECT_ROOT, 'scripts', 'lib', file),
+      path.join(SANDBOX_ROOT, 'scripts', 'lib', file),
+    );
+  }
 
   // express + cors are installed in dashboard/node_modules — link, don't copy.
   const nodeModules = path.join(DASHBOARD_DIR, 'node_modules');

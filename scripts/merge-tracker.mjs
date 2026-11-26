@@ -18,6 +18,16 @@ import { readFileSync, writeFileSync, readdirSync, mkdirSync, renameSync, exists
 import { join, basename, dirname, resolve } from 'path';
 import { fileURLToPath } from 'url';
 import { execFileSync } from 'child_process';
+import {
+  validateStatus,
+  normalizeCompany,
+  roleFuzzyMatch,
+  parseScore,
+  extractReportNum,
+  extractLinkedInJobId,
+  normalizeStatus,
+  STATUS_RANK,
+} from './lib/tracker-rules.mjs';
 
 const CAREER_OPS = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 // Support both layouts: data/applications.md (boilerplate) and applications.md (original)
@@ -29,68 +39,52 @@ const MERGED_DIR = join(ADDITIONS_DIR, 'merged');
 const DRY_RUN = process.argv.includes('--dry-run');
 const VERIFY = process.argv.includes('--verify');
 
-// Canonical states and aliases
-const CANONICAL_STATES = ['Evaluated', 'Applied', 'Responded', 'Interview', 'Offer', 'Rejected', 'Discarded', 'SKIP'];
+// Status/company/role/score rules now come from scripts/lib/tracker-rules.mjs.
 
-function validateStatus(status) {
-  const clean = status.replace(/\*\*/g, '').replace(/\s+\d{4}-\d{2}-\d{2}.*$/, '').trim();
-  const lower = clean.toLowerCase();
+/**
+ * Pure helper: merge a higher-score duplicate into the existing row.
+ *
+ * The old code kept `duplicate.status` and `duplicate.pdf` verbatim, so a
+ * re-evaluated row could keep a stale "Evaluated" status and a missing PDF
+ * while advertising a better score. Promote the more advanced status and a
+ * real PDF when the old row has none.
+ *
+ * @param {object} duplicate existing tracker row
+ * @param {object} addition  incoming TSV addition
+ * @returns {object} fields for the rewritten markdown row
+ */
+export function mergeDuplicate(duplicate, addition) {
+  const oldScore = parseScore(duplicate.score);
+  const newScore = parseScore(addition.score);
+  const advanced = (candidate, current) =>
+    (STATUS_RANK[normalizeStatus(candidate)] ?? 0) > (STATUS_RANK[normalizeStatus(current)] ?? 0);
+  const isPlaceholder = (value) => !value || ['❌', 'N/A', '—', '-'].includes(String(value).trim());
 
-  for (const valid of CANONICAL_STATES) {
-    if (valid.toLowerCase() === lower) return valid;
-  }
+  const statusAdvanced = advanced(addition.status, duplicate.status);
+  const scoreImproved = newScore > oldScore;
+  // Gmail queues status-only TSVs (same or lower score). A more advanced
+  // status must still land; never trade a higher score away for it.
+  const shouldUpdate = scoreImproved || statusAdvanced;
+  const statusOnly = !scoreImproved && statusAdvanced;
 
-  // Aliases
-  const aliases = {
-    // Spanish → English
-    'evaluada': 'Evaluated', 'condicional': 'Evaluated', 'hold': 'Evaluated', 'evaluar': 'Evaluated', 'verificar': 'Evaluated',
-    'aplicado': 'Applied', 'enviada': 'Applied', 'aplicada': 'Applied', 'applied': 'Applied', 'sent': 'Applied',
-    'respondido': 'Responded',
-    'entrevista': 'Interview',
-    'oferta': 'Offer',
-    'rechazado': 'Rejected', 'rechazada': 'Rejected',
-    'descartado': 'Discarded', 'descartada': 'Discarded', 'cerrada': 'Discarded', 'cancelada': 'Discarded',
-    'no aplicar': 'SKIP', 'no_aplicar': 'SKIP', 'skip': 'SKIP', 'monitor': 'SKIP',
-    'geo blocker': 'SKIP',
+  return {
+    num: duplicate.num,
+    // Keep the curated application date/identity for status-only transitions.
+    date: scoreImproved ? addition.date : duplicate.date,
+    company: scoreImproved ? addition.company : duplicate.company,
+    role: scoreImproved ? addition.role : duplicate.role,
+    // Preserve the higher score when the incoming row only advances status.
+    score: scoreImproved ? addition.score : duplicate.score,
+    status: statusAdvanced ? addition.status : duplicate.status,
+    pdf: isPlaceholder(duplicate.pdf) && !isPlaceholder(addition.pdf) ? addition.pdf : duplicate.pdf,
+    report: isPlaceholder(addition.report) && !isPlaceholder(duplicate.report) ? duplicate.report : addition.report,
+    notes: statusOnly
+      ? `Status update ${addition.date} (${duplicate.status} → ${addition.status}). ${addition.notes}`.trim()
+      : `Re-eval ${addition.date} (${oldScore}→${newScore}). ${addition.notes}`.trim(),
+    oldScore,
+    newScore,
+    shouldUpdate,
   };
-
-  if (aliases[lower]) return aliases[lower];
-
-  // DUPLICADO/Repost → Discarded
-  if (/^(duplicado|dup|repost)/i.test(lower)) return 'Discarded';
-
-  console.warn(`⚠️  Non-canonical status "${status}" → defaulting to "Evaluated"`);
-  return 'Evaluated';
-}
-
-function normalizeCompany(name) {
-  return name.toLowerCase().replace(/[^a-z0-9]/g, '');
-}
-
-function roleFuzzyMatch(a, b) {
-  // Drop generic noise tokens that recur across many listings: German/English
-  // gender suffixes, salary figures, verification artifacts, generic tags.
-  const strip = (s) => s.toLowerCase()
-    .replace(/\(m\/w\/d\)|\(w\/m\/d\)|\(f\/m\/d\)|\(m\/f\/d\)|\(f\/m\/x\)|m\/w\/d|all gender|alle geschlechter|with verification|verification/g, ' ')
-    .replace(/\d[\d.,]*\s*€|\d[\d.,]*\s*euro|\bremote\b/g, ' ');
-  const wordsA = strip(a).split(/\s+/).filter(w => w.length > 3);
-  const wordsB = strip(b).split(/\s+/).filter(w => w.length > 3);
-  const overlap = wordsA.filter(w => wordsB.some(wb => wb.includes(w) || w.includes(wb)));
-  return overlap.length >= 2;
-}
-
-function extractReportNum(reportStr) {
-  const m = reportStr.match(/\[(\d+)\]/);
-  return m ? parseInt(m[1]) : null;
-}
-
-function extractLinkedInJobId(notes) {
-  return String(notes || '').match(/\bjobId=(\d+)\b/i)?.[1] || null;
-}
-
-function parseScore(s) {
-  const m = s.replace(/\*\*/g, '').match(/([\d.]+)/);
-  return m ? parseFloat(m[1]) : 0;
 }
 
 function parseAppLine(line) {
@@ -189,7 +183,7 @@ function parseTsvContent(content, filename) {
 }
 
 // ---- Main ----
-
+function main() {
 // Read applications.md
 if (!existsSync(APPS_FILE)) {
   console.log('No applications.md found. Nothing to merge into.');
@@ -275,19 +269,21 @@ for (const file of tsvFiles) {
   }
 
   if (duplicate) {
-    const newScore = parseScore(addition.score);
-    const oldScore = parseScore(duplicate.score);
-
-    if (newScore > oldScore) {
-      console.log(`🔄 Update: #${duplicate.num} ${addition.company} — ${addition.role} (${oldScore}→${newScore})`);
+    const merged = mergeDuplicate(duplicate, addition);
+    if (merged.shouldUpdate) {
+      console.log(`🔄 Update: #${duplicate.num} ${addition.company} — ${addition.role} (${merged.oldScore}→${merged.newScore})`);
       const lineIdx = appLines.indexOf(duplicate.raw);
       if (lineIdx >= 0) {
-        const updatedLine = `| ${duplicate.num} | ${addition.date} | ${addition.company} | ${addition.role} | ${addition.score} | ${duplicate.status} | ${duplicate.pdf} | ${addition.report} | Re-eval ${addition.date} (${oldScore}→${newScore}). ${addition.notes} |`;
-        appLines[lineIdx] = updatedLine;
+        const escape = (value) => String(value ?? '').replace(/\|/g, '\\|').replace(/\r?\n/g, '\\n');
+        const cells = [
+          merged.num, merged.date, merged.company, merged.role,
+          merged.score, merged.status, merged.pdf, merged.report, merged.notes,
+        ];
+        appLines[lineIdx] = `| ${cells.map(escape).join(' | ')} |`;
         updated++;
       }
     } else {
-      console.log(`⏭️  Skip: ${addition.company} — ${addition.role} (existing #${duplicate.num} ${oldScore} >= new ${newScore})`);
+      console.log(`⏭️  Skip: ${addition.company} — ${addition.role} (existing #${duplicate.num} ${merged.oldScore} >= new ${merged.newScore})`);
       skipped++;
     }
   } else {
@@ -341,3 +337,10 @@ if (VERIFY && !DRY_RUN) {
     process.exit(1);
   }
 }
+}
+
+// Keep the CLI interface unchanged while allowing pure helpers to be imported
+// by the contract tests (and by future callers).
+const invokedDirectly =
+  process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+if (invokedDirectly) main();

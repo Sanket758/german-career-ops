@@ -11,6 +11,9 @@ import { defineConfig, devices } from '@playwright/test';
  * Run with:  npm run test:e2e          (from dashboard/)
  * Artifacts: dashboard/e2e/artifacts/
  */
+const API_PORT = process.env.E2E_API_PORT || '3001';
+const API_BASE = `http://127.0.0.1:${API_PORT}`;
+
 export default defineConfig({
   testDir: './e2e/specs',
   outputDir: './e2e/artifacts/test-results',
@@ -45,12 +48,12 @@ export default defineConfig({
   webServer: [
     {
       command: 'node e2e/scripts/sandbox-api.mjs',
-      url: 'http://localhost:3001/api/health',
+      url: `${API_BASE}/api/health`,
       reuseExistingServer: false,
       timeout: 30_000,
       stdout: 'pipe',
       stderr: 'pipe',
-      env: { API_PORT: '3001' },
+      env: { API_PORT },
     },
     {
       command: 'npx vite --port 5173 --strictPort',
@@ -59,6 +62,7 @@ export default defineConfig({
       timeout: 60_000,
       stdout: 'pipe',
       stderr: 'pipe',
+      env: { VITE_DASHBOARD_API_URL: API_BASE },
     },
   ],
 });
