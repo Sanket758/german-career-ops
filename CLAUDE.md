@@ -13,7 +13,7 @@ The portfolio that goes with this system is also open source: [cv-santiago](http
 There are two layers. Read `docs/DATA_CONTRACT.md` for the full list.
 
 **User Layer (NEVER auto-updated, personalization goes HERE):**
-- `cv.md`, `config/profile.yml`, `modes/_profile.md`, `article-digest.md`, `portals.yml`
+- `config/profile.yml`, `config/resume-source.yml`, `modes/_profile.md`, `article-digest.md`, `portals.yml`
 - `data/*`, `reports/*`, `output/*`, `interview-prep/*`
 
 **System Layer (auto-updatable, DON'T put user data here):**
@@ -50,7 +50,7 @@ To rollback: `node scripts/update-system.mjs rollback`
 
 ## What is career-ops
 
-AI-powered job search automation built on Claude Code: pipeline tracking, offer evaluation, CV generation, portal scanning, batch processing.
+AI-powered job search automation built on Claude Code: pipeline tracking, offer evaluation, external CV selection, portal scanning, batch processing.
 
 ### Main Files
 
@@ -61,11 +61,11 @@ AI-powered job search automation built on Claude Code: pipeline tracking, offer 
 | `data/session-state.json` | Compact profile/session summary. |
 | `scripts/init-session.mjs` | Generates the session state. |
 | `scripts/scan.mjs` | Zero-token portal scanner. |
-| `scripts/generate-pdf.mjs` | HTML to PDF converter (Playwright). |
+| `config/resume-source.yml` | User-owned local or external resume source configuration. |
 | `scripts/doctor.mjs` | System diagnostics. |
 | `config/profile.yml` | User profile and targeting config. |
 | `portals.yml` | Scanner configuration. |
-| `cv.md` | **Canonical CV**: Source of truth for experience. |
+| `config/resume-source.yml` | **Canonical CV link**: Source of truth for the user's resume data and artifacts. |
 | `reports/` | Detailed evaluation reports (A-F scoring). |
 
 ### Context Budget Routing
@@ -112,5 +112,9 @@ When using [OpenCode](https://opencode.ai), the following slash commands are ava
 3. Normalize statuses: `node scripts/normalize-statuses.mjs`
 4. Dedup: `node scripts/dedup-tracker.mjs`
 
+**Resume policy:** Resume content is user-owned. Public clones use the bundled resume builder after the user creates their own YAML data; an external resume project may be configured as an override. Never commit a user's CV or generated inventory.
+
+**GitHub inventory onboarding:** Before evaluating project evidence, follow [docs/agent-workflows/github-inventory.md](docs/agent-workflows/github-inventory.md) and create the user's ignored `data/github-project-inventory.md` with `npm run github:inventory`.
+
 **Playwright Location:**  
-Playwright is installed locally within the `.career-ops-env` virtual environment (UV python).
+Playwright is installed locally within the `.career-ops-env` virtual environment (UV python) for browser workflows and cover letters.

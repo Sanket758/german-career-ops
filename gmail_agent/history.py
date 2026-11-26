@@ -50,7 +50,7 @@ from typing import Any
 
 from gmail_agent.config import get_settings
 from gmail_agent.db import get_connection, init_db
-from gmail_agent.models import SyncState
+from gmail_agent.models import ImapState, SyncState
 
 logger = logging.getLogger(__name__)
 
@@ -302,6 +302,76 @@ def save_checkpoint(
         conn.rollback()
         raise HistoryError(
             f"failed to save checkpoint for {sync_state.account!r}: {exc}"
+        ) from exc
+    finally:
+        _close_if_owned(conn, owns)
+
+
+# ── IMAP checkpoint (app-password transport) ─────────────────────────
+
+
+def load_imap_state(
+    account: str = DEFAULT_ACCOUNT, conn: sqlite3.Connection | None = None
+) -> ImapState:
+    """Return the IMAP checkpoint for ``account`` (zeros when absent).
+
+    A zeroed state means "no checkpoint yet": the caller must scan the
+    mailbox from the configured lookback window and then persist the
+    mailbox's current ``uidvalidity``/highest UID.
+    """
+    owns = conn is None
+    if owns:
+        conn = _default_conn()
+    try:
+        row = conn.execute(
+            "SELECT * FROM imap_state WHERE account = ?", (account,)
+        ).fetchone()
+    except sqlite3.Error as exc:
+        raise HistoryError(f"failed to load imap state for {account!r}: {exc}") from exc
+    finally:
+        _close_if_owned(conn, owns)
+
+    if row is None:
+        return ImapState(account=account)
+    return ImapState(
+        account=row["account"],
+        uidvalidity=int(row["uidvalidity"] or 0),
+        last_uid=int(row["last_uid"] or 0),
+        last_sync_at=_parse_iso(row["last_sync_at"]),
+        last_successful_sync=_parse_iso(row["last_successful_sync"]),
+    )
+
+
+def save_imap_state(state: ImapState, conn: sqlite3.Connection | None = None) -> None:
+    """Atomically upsert the IMAP checkpoint (single row per account)."""
+    owns = conn is None
+    if owns:
+        conn = _default_conn()
+    try:
+        conn.execute(
+            """
+            INSERT INTO imap_state (
+                account, uidvalidity, last_uid, last_sync_at, last_successful_sync
+            ) VALUES (?, ?, ?, ?, ?)
+            ON CONFLICT(account) DO UPDATE SET
+                uidvalidity          = excluded.uidvalidity,
+                last_uid             = excluded.last_uid,
+                last_sync_at         = excluded.last_sync_at,
+                last_successful_sync = excluded.last_successful_sync
+            """,
+            (
+                state.account,
+                state.uidvalidity,
+                state.last_uid,
+                _iso(state.last_sync_at) if state.last_sync_at else None,
+                _iso(state.last_successful_sync) if state.last_successful_sync else None,
+            ),
+        )
+        conn.commit()
+    except sqlite3.Error as exc:
+        conn.rollback()
+        raise HistoryError(
+            f"failed to save imap state for {state.account!r}: {exc}"
         ) from exc
     finally:
         _close_if_owned(conn, owns)

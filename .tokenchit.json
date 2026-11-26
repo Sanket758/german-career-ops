@@ -1,0 +1,12 @@
+{
+  "handle": "Sanket758",
+  "agents": [
+    "claude-code",
+    "codex",
+    "opencode",
+    "gemini"
+  ],
+  "output": "tokenchit.svg",
+  "layout": "default",
+  "theme": "auto"
+}

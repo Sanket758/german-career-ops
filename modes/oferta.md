@@ -9,6 +9,23 @@ Classify the offer into one of the 6 archetypes (see `_shared.md`). If hybrid, i
 - How to rewrite the summary in block E
 - Which STAR stories to prepare in block F
 
+## Step 0b — Deterministic pre-score and hard gates
+
+Before writing any report block:
+
+```bash
+npm run score:jd -- --jd=jds/<slug>.md --json
+# in the workflow: node scripts/workflow-orchestrator.mjs prescore --run=<id> --item=<id> --jd=jds/<slug>.md
+```
+
+- If `hardSkips` is non-empty: **stop**. Quote the rule and its JD sentence,
+  write a SKIP tracker row, and do not create a report or PDF.
+- Otherwise paste a compact **Pre-score table** into the report (dimension,
+  score, confidence, evidence/gap) immediately after the header.
+- `triageScore` is advisory. The header `**Score:**` is the holistic Global Score
+  from `_shared.md`. A divergence >0.5 must be explained in the Machine Summary.
+- A missing salary is `unknown` evidence, never a zero.
+
 ## Block A — Role Summary
 
 Table with:
@@ -22,7 +39,7 @@ Table with:
 
 ## Block B — CV Match
 
-Read `cv.md`. Create a table mapping each JD requirement to exact lines from the CV.
+Read the external master CV configured in `config/resume-source.yml`. Create a table mapping each JD requirement to exact lines from the CV.
 
 **Adapted to archetype:**
 - If FDE → prioritize proof points on fast delivery and client-facing
@@ -189,6 +206,10 @@ Save full evaluation to `reports/{###}-{company-slug}-{YYYY-MM-DD}.md`.
 ## G) Posting Legitimacy
 (full block G content)
 
+## Machine Summary
+(fenced YAML per modes/_shared.md: score, score_evidence, confidence,
+ confidence_gaps, prescore, legitimacy, work_auth, blue_card_eligible)
+
 ## H) Draft Application Answers
 (only if score >= 4.5 -- draft answers for the application form)
 
@@ -205,7 +226,7 @@ Save full evaluation to `reports/{###}-{company-slug}-{YYYY-MM-DD}.md`.
 - Current date
 - Company
 - Role
-- Score: average of match (1-5)
+- Score: the holistic Global Score (1-5) from `**Score:**` — never an average of report blocks or the advisory pre-score
 - Status: `Evaluated`
 - PDF: ❌ (or ✅ if auto-pipeline generated PDF)
 - Report: relative link to .md report (e.g., `[001](reports/001-company-2026-01-01.md)`)

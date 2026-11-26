@@ -23,7 +23,10 @@ interrupted run: `init --resume=<id>`.
 
 `triage` writes `data/workflow-runs/<id>/work-order.json`. Cheap filters run
 first: expired/dead links, title/location gates from `portals.yml` via
-`scripts/lib/role-filter.mjs`, already-in-tracker URLs. Items with missing
+`scripts/lib/role-filter.mjs`, already-in-tracker URLs. Germany-only is a hard
+gate: non-German locations in `portals.yml` are commented out, and `prescore`
+blocks any non-DE posting without explicit visa sponsorship or an approved
+source in `config/profile.yml → visa_sponsorship_sources`. Items with missing
 company/role or location are `needs-review`, never silently skipped. At most
 `max-items` are selected; the rest are `deferred`.
 
@@ -32,7 +35,13 @@ company/role or location are `needs-review`, never silently skipped. At most
 For every item with status `selected`:
 
 1. Extract the JD: Playwright browser navigate+snapshot → WebFetch → WebSearch.
-   LinkedIn login walls → mark `needs-review` with a note.
+   Save it to `jds/<slug>.md`. LinkedIn login walls → mark `needs-review` with a note.
+1b. **Pre-score and hard gates (mandatory).** Run
+   `node scripts/workflow-orchestrator.mjs prescore --run=<id> --item=<id> --jd=jds/<slug>.md`.
+   A hard gate (Werkstudent/internship, freelance, sponsorship-required,
+   annotation-core) marks the item BLOCKED — stop, do not evaluate or draft.
+   Otherwise paste the advisory pre-score table into the report; the report's
+   `**Score:**` remains the holistic Global Score.
 2. Run the full A–F evaluation per `modes/auto-pipeline.md` and `modes/oferta.md`.
    Use `cv.md` and `modes/_profile.md` as truth sources. Apply standing gates:
    full-time only, Germany-wide, junior/mid, €50–65K, §20 (no sponsorship),
@@ -41,22 +50,27 @@ For every item with status `selected`:
    `**Score:** N/5` header (next number = max existing + 1).
 4. Score < `min-score` → do not draft a package; report as SKIP.
 
-## 2. Cover letter → humanize → lint
+## 2. Cover letter → humanize with the skill → lint
 
 Write the **letter body only** (no `#` title, no metadata) to
-`data/workflow-runs/<id>/letter-<item>.body.md`. Then:
+`data/workflow-runs/<id>/letter-<item>.body.md`. Then load the
+**`humanize-browser` skill** (OpenCode skill, not a shell command) and follow it
+to rewrite that body through the real Chrome window. Do **not** call
+`humanize.mjs` from the orchestrator; the orchestrator has no `humanize` phase.
 
-```bash
-node scripts/workflow-orchestrator.mjs humanize --run=<id> --item=<id>
-```
+After the skill returns the rewritten text:
 
-The orchestrator runs the external humanizer
-(`/home/sanket758/Tools/humanize-browser/humanize.mjs --hidden --chunk 60`),
-reassembles the metadata header plus `<!-- humanized: YYYY-MM-DD -->`, and runs
-`lint-style-guide.mjs --tag`. A Cloudflare **403** marks the item BLOCKED —
-do **not** retry headless, replay cookies, or solve Turnstile. Tell the user:
-they can clear the challenge in their own browser and re-run, or hand-write a
-de-AI pass. For an explicitly approved hand-written pass, include
+1. Reassemble the letter at `output/cover-letter-<company>-<date>.md`:
+   `# Cover Letter — <company>`, `**Position:**`, `**Company:**`, `**Location:**`,
+   `**Date:** YYYY-MM-DD`, `**Language:**`, `**Subject:**`, `---`, humanized body,
+   then `<!-- humanized: YYYY-MM-DD -->`.
+2. Run `node scripts/lint-style-guide.mjs output/cover-letter-<...>.md --cv=cv.md --tag`.
+3. Only then call `record` with `--letter-md=<that file>`.
+
+A Cloudflare **403** from the skill marks the item BLOCKED — do **not** retry
+headless, replay cookies, or solve Turnstile. Tell the user they can clear the
+challenge in their own browser and re-run, or explicitly accept a hand-written
+de-AI pass. For an approved hand-written pass, include
 `<!-- hand-written-approved -->` in the letter and use `record --hand-written-approved`.
 
 Letters default to English (the renderer contract). For a German JD, write the

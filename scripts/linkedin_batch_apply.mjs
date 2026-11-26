@@ -2,6 +2,10 @@
 /**
  * linkedin_batch_apply.mjs — Batch LinkedIn "LinkedIn Apply" (Easy Apply) applications.
  *
+ * DEPRECATED 2026-11-06: targets the retired LinkedIn DOM; broken on the current UI.
+ * Use scripts/linkedin_apply_new_ui.mjs instead — read
+ * docs/brain/runbooks/linkedin-uk-easyapply-new-ui.md first.
+ *
  * Uses CDP attach to the user's real Chrome (127.0.0.1:9222, dedicated profile
  * ~/.config/career-ops-chrome) — authenticated session, human-paced delays.
  *
@@ -29,7 +33,7 @@
  */
 
 import { chromium } from 'playwright';
-import { appendFileSync, writeFileSync, existsSync, readFileSync } from 'fs';
+import { appendFileSync, writeFileSync, existsSync, readFileSync, mkdirSync } from 'fs';
 import { join, dirname } from 'path';
 import { fileURLToPath } from 'url';
 import { createInterface } from 'readline';
@@ -509,6 +513,151 @@ async function trackRecruiter(page, { title, company, link }) {
   } catch { /* best-effort — never fail the job on this */ }
 }
 
+// --- JD markdown capture (every visited job) ------------------------------
+
+const JD_DIR = join(ROOT, 'data/job-descriptions');
+
+/** Filesystem-safe name segment: strip path/illegal chars + emojis, collapse, cap at 80. */
+function sanitizeFs(s, fallback) {
+  let out = String(s || '')
+    .replace(/[\r\n\t]+/g, ' ')
+    .replace(/[/\\|:*?"<>]/g, ' ')
+    .replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/gu, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 80)
+    .trim()
+    .replace(/\s/g, '_')
+    .replace(/_+/g, '_')
+    .replace(/^_+|_+$/g, '');
+  return out || fallback;
+}
+
+/** Minimal HTML→markdown (no deps): <li>→"- ", <br>→newline, <h*>→"## ", entities decoded. */
+function htmlToMarkdown(html) {
+  if (!html) return '';
+  let s = String(html)
+    .replace(/<script[\s\S]*?<\/script>/gi, '')
+    .replace(/<style[\s\S]*?<\/style>/gi, '')
+    .replace(/<!--[\s\S]*?-->/g, '');
+  s = s.replace(/<\/(p|div|section|article|tr|table|ul|ol|h[1-6]|li)>/gi, '\n');
+  s = s.replace(/<br\s*\/?>/gi, '\n');
+  s = s.replace(/<li[^>]*>/gi, '- ');
+  s = s.replace(/<h[1-6][^>]*>/gi, '## ');
+  s = s.replace(/<[^>]+>/g, '');
+  const ents = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&apos;': "'", '&nbsp;': ' ', '&mdash;': '—', '&ndash;': '–', '&uuml;': 'ü', '&ouml;': 'ö', '&auml;': 'ä', '&szlig;': 'ß' };
+  s = s.replace(/&(amp|lt|gt|quot|apos|nbsp|mdash|ndash|uuml|ouml|auml|szlig);/g, m => ents[m] || m);
+  s = s.replace(/&#(\d+);/g, (_, d) => { try { return String.fromCodePoint(parseInt(d, 10)); } catch { return ''; } });
+  s = s.split('\n').map(l => l.replace(/[ \t]+/g, ' ').trimEnd()).join('\n');
+  return s.replace(/\n{3,}/g, '\n\n').trim();
+}
+
+/**
+ * Save the full job description as markdown → data/job-descriptions/<company>_<role>_<date>.md.
+ * Runs for EVERY visited job (APPLIED / MISMATCH / HARD_SKIP alike). Best-effort:
+ * bounded wait for the details pane, one page.evaluate for extras + innerHTML
+ * (company re-scraped here as backup), jdTextFallback as body of last resort.
+ * Never blocks apply.
+ */
+async function saveJdMarkdown(page, { title, company, jobId, link, jdTextFallback }) {
+  try {
+    // Details pane may still be loading after the card click — wait (bounded) for ANY
+    // known description/company container before scraping instead of a fixed sleep.
+    // Two layouts covered: authed details-pane classes AND public /jobs/view page classes.
+    await page.waitForSelector([
+      '.jobs-description__content', '.jobs-box__html-content', '.jobs-description-content__text',
+      '[data-job-description]', '.job-details-jobs-unified-top-card__description-container',
+      'a[data-field="company"]', '.description__text', '.topcard__org-name-link',
+    ].join(', '), { timeout: 8000 }).catch(() => {});
+
+    const extra = await page.evaluate(() => {
+      const g = (sel) => document.querySelector(sel)?.innerText?.trim() || '';
+      const firstText = (sels) => { for (const s of sels) { const v = g(s); if (v) return v; } return ''; };
+      let html = '';
+      for (const sel of ['.jobs-description__content', '.jobs-box__html-content', '.jobs-description-content__text', '[data-job-description]', '.job-details-jobs-unified-top-card__description-container', '.description__text']) {
+        const el = document.querySelector(sel);
+        if (el && el.innerHTML && el.innerHTML.length > 100) { html = el.innerHTML; break; }
+      }
+      // Public layout exposes employment type inside the criteria list ("Employment type=Full-time")
+      let workType = firstText(['.jobs-unified-top-card__job-insight', '.job-details-jobs-unified-top-card__job-insight']);
+      if (!workType) {
+        for (const c of document.querySelectorAll('.description__job-criteria-item')) {
+          const t = (c.innerText || '').replace(/\n/g, '=');
+          const m = t.match(/Employment type=(.+)/i);
+          if (m) { workType = m[1].trim(); break; }
+        }
+      }
+      return {
+        location: firstText([
+          '.job-details-jobs-unified-top-card__primary-description-container .tvm__text',
+          '.jobs-unified-top-card__subtitle-primary-grouping .jobs-unified-top-card__bullet',
+          '.job-details-jobs-unified-top-card__bullet',
+          '.topcard__flavor--bullet',
+        ]),
+        posted: firstText(['.jobs-unified-top-card__posted-date', '.job-details-jobs-unified-top-card__posted-date', '.posted-time-ago__text']),
+        workType,
+        company: firstText([
+          '.job-details-jobs-unified-top-card__company-name',
+          '.jobs-unified-top-card__company-name',
+          '.job-details-jobs-unified-top-card__company-name a',
+          '.jobs-unified-top-card__company-name a',
+          'a[data-field="company"]',
+          '.topcard__org-name-link',
+          '.top-card-layout__second-subline a',
+        ]),
+        html,
+      };
+    }).catch(() => ({ location: '', posted: '', workType: '', company: '', html: '' }));
+
+    // Prefer the caller's already-grabbed company; re-scrape result is the backup.
+    const companyName = String(company || '').trim() || extra.company || '';
+
+    // After a card click that NAVIGATED (public layout), page.url() is the canonical
+    // /jobs/view/<slug>-<id> URL — use it to fill missing jobId/link.
+    let pageUrl = '';
+    try { pageUrl = page.url(); } catch { /* detached */ }
+    const urlJobId = (pageUrl.match(/\/jobs\/view\/(\d+)/) || pageUrl.match(/-(\d+)(?:[?#]|$)/) || [])[1];
+    const effJobId = jobId || urlJobId || '';
+    const effLink = link || pageUrl || '';
+
+    mkdirSync(JD_DIR, { recursive: true });
+    const cName = sanitizeFs(companyName, 'unknown_company');
+    const rName = sanitizeFs(title, 'unknown_role');
+    const date = nowDate();
+    let path = join(JD_DIR, `${cName}_${rName}_${date}.md`);
+    let n = 1;
+    while (existsSync(path)) { path = join(JD_DIR, `${cName}_${rName}_${date}-${n}.md`); n++; }
+
+    const flat = (s) => String(s || '').replace(/\s*\n+\s*/g, ' ').trim().replace(/\|/g, '/');
+    // innerHTML → markdown; if the pane never rendered, fall back to the plain-text
+    // jdText grabbed in the main loop (already text — no conversion needed).
+    const jdBody = htmlToMarkdown(extra.html) || String(jdTextFallback || '').trim() || '(no description captured)';
+    const md = [
+      '---',
+      `title: ${flat(title)}`,
+      `company: ${flat(companyName)}`,
+      `location: ${flat(extra.location)}`,
+      `posted: ${flat(extra.posted)}`,
+      `workType: ${flat(extra.workType)}`,
+      `date: ${date}`,
+      `url: ${(effLink || '').replace(/\|/g, '/')}`,
+      `jobId: ${effJobId || ''}`,
+      '---',
+      '',
+      `# ${flat(title)} at ${flat(companyName)}`,
+      '',
+      jdBody,
+      '',
+    ].join('\n');
+    writeFileSync(path, md);
+    log(`  📄 JD saved → ${path}`);
+    return path;
+  } catch (e) {
+    log(`  ⚠️ JD save failed: ${e.message || e}`);
+    return null;
+  }
+}
+
 // --- Main ----------------------------------------------------------------
 
 const KEYWORDS = KW_ARG ? KW_ARG.split(',').map(s => s.trim()).filter(Boolean) : [
@@ -588,8 +737,10 @@ for (const kw of KEYWORDS) {
       title = ((await card.locator('a[href*="/jobs/view/"]').first().innerText({ timeout: 5000 }).catch(() => '')).split('\n')[0] || '').trim();
       if (!title || SKIP_TITLE.test(title)) { if (title) log(`  [skip-title] ${title.slice(0, 60)}`); continue; }
 
-      const link = (await card.locator('a[href*="/jobs/view/"]').first().getAttribute('href').catch(() => '')) || '';
-      const jobId = (link.match(/\/jobs\/view\/(\d+)/) || [])[1];
+      let link = (await card.locator('a[href*="/jobs/view/"]').first().getAttribute('href').catch(() => '')) || '';
+      if (link && !/^https?:\/\//i.test(link)) link = 'https://www.linkedin.com' + (link.startsWith('/') ? '' : '/') + link;
+      // jobId: plain numeric URLs (/jobs/view/12345) first, then slug form (...-at-company-4449457046?x=1)
+      const jobId = (link.match(/\/jobs\/view\/(\d+)/) || link.match(/-(\d+)(?:[?#]|$)/) || [])[1];
       if (jobId && seenJobs.has(jobId)) { log(`  [dup] ${title.slice(0, 50)} (seen)`); continue; }
       if (jobId) seenJobs.add(jobId);
 
@@ -597,11 +748,23 @@ for (const kw of KEYWORDS) {
       await card.locator('a[href*="/jobs/view/"]').first().click({ timeout: 10000 }).catch(() => {});
       await page.waitForTimeout(4000);
 
-      const company = await grabText(page, ['.job-details-jobs-unified-top-card__company-name', '.jobs-unified-top-card__company-name']);
-      const jdText = await grabText(page, ['.jobs-description__content', '.jobs-box__html-content', '.job-details-jobs-unified-top-card__description-container', '.jobs-search__job-details--container'], { timeout: 12000 });
+      const company = await grabText(page, [
+        '.job-details-jobs-unified-top-card__company-name',
+        '.jobs-unified-top-card__company-name',
+        '.job-details-jobs-unified-top-card__company-name a',
+        '.jobs-unified-top-card__company-name a',
+        'a[data-field="company"]',
+        // public /jobs/view layout (card click navigates when session is logged out)
+        '.topcard__org-name-link',
+        '.top-card-layout__second-subline a',
+      ]);
+      const jdText = await grabText(page, ['.jobs-description__content', '.jobs-box__html-content', '.job-details-jobs-unified-top-card__description-container', '.jobs-search__job-details--container', '.description__text'], { timeout: 12000 });
 
       // Recruiter/poster tracking (cold-email strategy) — best-effort
       await trackRecruiter(page, { title, company, link });
+
+      // JD markdown capture — EVERY visited job (even MISMATCH/HARD_SKIP), best-effort
+      try { await saveJdMarkdown(page, { title, company, jobId, link, jdTextFallback: jdText }); } catch { /* never block apply */ }
 
     // --- INTELLIGENT FIT CHECK ---
     const fit = scoreRole(title, jdText);

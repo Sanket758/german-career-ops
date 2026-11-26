@@ -1,7 +1,12 @@
 {
   "$schema": "https://opencode.ai/config.json",
-  "plugins": ["opencode-auto-continue@https://github.com/developing-today/opencode-auto-continue/archive/refs/tags/latest.tar.gz",],
-  "mcp": {},
+  "mcp": {
+    "startupjobs": {
+      "type": "remote",
+      "url": "https://mcp.startupjobs.de/sse",
+      "enabled": true
+    }
+  },
   "tools": {},
   "agent": {}
 }

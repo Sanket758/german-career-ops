@@ -427,60 +427,9 @@ app.post('/api/init-session', (_req, res) => {
 
 // POST: Generate CV (DE + EN dual-language)
 app.post('/api/generate-cv', (req, res) => {
-  const { company, role, lang = 'both', includeProjects = false, maxBullets = 3 } = req.body;
-  if (!company) {
-    return res.status(400).json({ error: 'company is required' });
-  }
-
-  const dateStr = new Date().toISOString().slice(0, 10);
-  const slug = company.toLowerCase().replace(/[^a-z0-9]+/g, '-');
-  const results = [];
-  const langs = lang === 'both' ? ['de', 'en'] : [lang];
-
-  const generateOne = (l, cb) => {
-    const htmlFile = path.join(PROJECT_ROOT, 'temp', `cv-${slug}-${l}-${dateStr}.html`);
-    const pdfFile = path.join(PROJECT_ROOT, 'output', `cv-${slug}-${l}-${dateStr}.pdf`);
-
-    const args = [
-      path.join(PROJECT_ROOT, 'scripts', 'generate-cv-html.mjs'),
-      `--company=${company}`,
-      `--lang=${l}`,
-      `--output=${htmlFile}`,
-      `--max-bullets=${maxBullets}`,
-    ];
-    if (role) args.push(`--role=${role}`);
-    if (includeProjects) args.push('--include-projects');
-
-    exec(`node ${args.join(' ')}`, { cwd: PROJECT_ROOT }, (err, stdout, stderr) => {
-      if (err) return cb(new Error(stderr || err.message));
-
-      // Now generate PDF
-      const pdfArgs = [
-        path.join(PROJECT_ROOT, 'scripts', 'generate-pdf.mjs'),
-        htmlFile,
-        pdfFile,
-        '--max-pages=1',
-        '--type=cv',
-      ];
-      exec(`node ${pdfArgs.join(' ')}`, { cwd: PROJECT_ROOT }, (err2, _o, stderr2) => {
-        if (err2) {
-          // Still return HTML path so user can download
-          results.push({ lang: l, html: htmlFile, pdf: null, error: stderr2 || err2.message });
-        } else {
-          results.push({ lang: l, html: htmlFile, pdf: pdfFile, filename: path.basename(pdfFile) });
-        }
-        cb(null);
-      });
-    });
-  };
-
-  const runAll = (remaining, done) => {
-    if (remaining.length === 0) return done();
-    generateOne(remaining[0], () => runAll(remaining.slice(1), done));
-  };
-
-  runAll(langs, () => {
-    res.json({ success: true, results });
+  res.status(410).json({
+    error: 'Local CV generation is retired.',
+    message: 'Build targeted CVs with the external designer_cvs_v3 project configured in config/resume-source.yml.',
   });
 });
 

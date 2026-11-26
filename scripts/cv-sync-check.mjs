@@ -3,7 +3,7 @@
 /**
  * cv-sync-check.mjs — Validates that the career-ops setup is consistent.
  *
- * Checks:
+* 1. external master CV exists
  * 1. cv.md exists
  * 2. config/profile.yml exists and has required fields
  * 3. No hardcoded metrics in _shared.md or batch/batch-prompt.md
@@ -13,6 +13,7 @@
 import { readFileSync, existsSync, statSync } from 'fs';
 import { join, dirname } from 'path';
 import { fileURLToPath } from 'url';
+import { readResumeText } from './resume-source.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const projectRoot = join(__dirname, '..');
@@ -20,15 +21,12 @@ const projectRoot = join(__dirname, '..');
 const warnings = [];
 const errors = [];
 
-// 1. Check cv.md exists
-const cvPath = join(projectRoot, 'cv.md');
-if (!existsSync(cvPath)) {
-  errors.push('cv.md not found in project root. Create it with your CV in markdown format.');
-} else {
-  const cvContent = readFileSync(cvPath, 'utf-8');
-  if (cvContent.trim().length < 100) {
-    warnings.push('cv.md seems too short. Make sure it contains your full CV.');
-  }
+// 1. Check the external master CV
+try {
+  const { text } = readResumeText();
+  if (text.trim().length < 100) warnings.push('External master CV text seems too short.');
+} catch (error) {
+  errors.push(error.message);
 }
 
 // 2. Check profile.yml exists

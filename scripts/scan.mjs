@@ -341,6 +341,8 @@ export async function main() {
     mkdirSync(DAILY_DIR, { recursive: true });
     writeFileSync(join(DAILY_DIR, `${date}.md`), buildDigest({ date, companies: results, jobs: accepted, windowDays: days }), 'utf-8');
     writeFileSync(join(DAILY_DIR, `${date}.tsv`), buildDigestTsv({ date, jobs: accepted }), 'utf-8');
+    // URL-bearing structured result: downstream must never reconstruct URLs by title.
+    writeFileSync(join(DAILY_DIR, `${date}.results.json`), JSON.stringify(accepted, null, 2), 'utf-8');
     appendToPipeline(accepted);
     appendToScanHistory(historyRows, date);
   }
@@ -365,7 +367,7 @@ export async function main() {
   if (accepted.length) {
     console.log('\nNew roles:');
     for (const o of accepted.slice(0, 40)) {
-      console.log(`  + ${o.company} | ${o.title} | ${o.location || 'N/A'} | ${o.date || 'undated'}`);
+      console.log(`  + ${o.company} | ${o.title} | ${o.location || 'N/A'} | ${o.date || 'undated'} | ${o.url}`);
     }
     if (accepted.length > 40) console.log(`  … and ${accepted.length - 40} more`);
   }

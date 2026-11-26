@@ -81,6 +81,11 @@ archives/
 qa-*.png
 default.tar.gz
 
+# Playwright E2E artifacts (dashboard) — screenshots, videos, traces, reports
+dashboard/e2e/artifacts/
+dashboard/playwright-report/
+dashboard/test-results/
+
 # Build outputs
 dist/
 build/
@@ -128,3 +133,10 @@ data/linkedin-scan/
 config/linkedin-scan.yml
 integrations/linkedin-scan/fixtures/*.local.html
 .superpowers/
+
+# Credentials — never commit (see scripts/check_secrets.py)
+client_secret*.json
+gmail-creds.json
+gmail-app-password
+*.p12
+*.pfx

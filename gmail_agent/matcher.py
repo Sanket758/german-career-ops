@@ -35,6 +35,7 @@ from typing import Any
 from gmail_agent.models import MatchLevel, MatchResult, NormalizedEmail
 from gmail_agent.parser import (
     extract_metadata,
+    extract_role,
     extract_sender_company,
     extract_subject_company,
 )
@@ -80,15 +81,60 @@ _BODY_MATCH_CONFIDENCE = 0.75
 _SEMANTIC_MATCH_CONFIDENCE = 0.62
 # Company-name similarity below this floor is coincidence, not a match.
 _MIN_COMPANY_SIM = 0.55
+# Role similarity needed to break a same-company tie, and the margin by which
+# the best role must beat the runner-up (otherwise the email is ambiguous).
+_MIN_ROLE_SIM = 0.45
+_ROLE_TIE_MARGIN = 0.10
+
+
+def _role_similarity(role: str | None, position: object) -> float:
+    """Similarity between an email's role and an application's position."""
+    if not role or not position:
+        return 0.0
+    return max(
+        _seq_similarity(role, position),
+        _token_similarity(role, position),
+    )
+
+
+def _ambiguous_match(
+    company: str | None,
+    app: dict[str, Any],
+    match_level: MatchLevel,
+    base_confidence: float,
+    sim: float,
+    count: int,
+) -> MatchResult:
+    """Return a low-confidence, flagged result for a same-company tie.
+
+    ``application_id`` is the best company candidate, used only for display;
+    the engine must not transition it (``ambiguous=True`` routes it to the
+    human review queue).
+    """
+    return MatchResult(
+        application_id=str(app["application_id"]),
+        confidence=min(0.60, base_confidence * sim),
+        match_level=match_level,
+        evidence=(
+            f"ambiguous: {count} applications at '{company}' and no unique "
+            "role evidence"
+        ),
+        ambiguous=True,
+    )
 
 
 def _best_by_company(
     apps: list[dict[str, Any]],
     company: str | None,
+    role: str | None,
     match_level: MatchLevel,
     base_confidence: float,
 ) -> MatchResult | None:
     """L2/L3: pick the application whose company matches the parsed company.
+
+    When a company has several tracked roles the email's role decides; if the
+    role is missing or matches more than one position, the result is flagged
+    ``ambiguous`` rather than silently updating the wrong application.
 
     Compares normalized company names with a confidence that reflects
     exact-equality vs token-overlap. A similarity floor (``_MIN_COMPANY_SIM``)
@@ -98,55 +144,138 @@ def _best_by_company(
     if not company:
         return None
     target = _norm(company)
-    best: MatchResult | None = None
-    best_sim = 0.0
+    candidates: list[tuple[float, dict[str, Any]]] = []
     for app in apps:
         app_company = _norm(str(app.get("company", "")))
         if not app_company:
             continue
-        sim = max(_seq_similarity(target, app_company), _token_similarity(company, app.get("company")))
-        if sim > best_sim and sim >= _MIN_COMPANY_SIM:
-            best_sim = sim
-            best = MatchResult(
-                application_id=str(app["application_id"]),
-                confidence=base_confidence * sim,
+        sim = max(
+            _seq_similarity(target, app_company),
+            _token_similarity(company, app.get("company")),
+        )
+        if sim >= _MIN_COMPANY_SIM:
+            candidates.append((sim, app))
+    if not candidates:
+        return None
+
+    candidates.sort(key=lambda item: item[0], reverse=True)
+    top_sim = candidates[0][0]
+    near = [c for c in candidates if top_sim - c[0] <= 0.05]
+
+    if len(near) == 1:
+        sim, app = near[0]
+        return MatchResult(
+            application_id=str(app["application_id"]),
+            confidence=base_confidence * sim,
+            match_level=match_level,
+            evidence=(
+                f"company '{company}' matched '{app.get('company')}' "
+                f"(sim={sim:.2f})"
+            ),
+        )
+
+    # Several tracked roles at this company: let the role break the tie.
+    if role:
+        scored = [
+            (
+                _role_similarity(role, app.get("position")),
+                sim,
+                app,
+            )
+            for sim, app in near
+        ]
+        scored.sort(key=lambda item: (item[0], item[1]), reverse=True)
+        best_role, best_company_sim, best_app = scored[0]
+        runner_up = scored[1][0] if len(scored) > 1 else 0.0
+        if best_role >= _MIN_ROLE_SIM and (best_role - runner_up) >= _ROLE_TIE_MARGIN:
+            return MatchResult(
+                application_id=str(best_app["application_id"]),
+                confidence=base_confidence * best_company_sim * 0.95,
                 match_level=match_level,
                 evidence=(
-                    f"company '{company}' matched '{app.get('company')}' "
-                    f"(sim={sim:.2f})"
+                    f"company '{company}' + role '{role}' matched "
+                    f"'{best_app.get('position')}' (company_sim="
+                    f"{best_company_sim:.2f}, role_sim={best_role:.2f})"
                 ),
             )
-    return best
+
+    sim, app = near[0]
+    return _ambiguous_match(company, app, match_level, base_confidence, sim, len(near))
 
 
 def _best_by_body_entities(
-    apps: list[dict[str, Any]], body: str | None
+    apps: list[dict[str, Any]], body: str | None, role: str | None = None
 ) -> MatchResult | None:
-    """L4: company/role mentions found in the body."""
+    """L4: company/role mentions found in the body.
+
+    Multiple applications at the same mentioned company are disambiguated by
+    role; a tie becomes an ``ambiguous`` result for human review.
+    """
     if not body:
         return None
     body_norm = _norm(body)
-    best: MatchResult | None = None
+    if not role:
+        role = extract_role(body)
+    hits: list[dict[str, Any]] = []
     for app in apps:
         app_company = _norm(str(app.get("company", "")))
-        app_position = _norm(str(app.get("position", "")))
-        if not app_company and not app_position:
-            continue
         if app_company and app_company in body_norm:
-            conf = _BODY_MATCH_CONFIDENCE
-            if app_position and app_position in body_norm:
-                conf = _BODY_MATCH_CONFIDENCE + 0.05
-            if best is None or conf > best.confidence:
-                best = MatchResult(
-                    application_id=str(app["application_id"]),
-                    confidence=min(conf, 1.0),
-                    match_level=MatchLevel.BODY_ENTITIES,
-                    evidence=(
-                        f"body mentions '{app.get('company')}'"
-                        + (f" and '{app.get('position')}'" if app_position and app_position in body_norm else "")
-                    ),
+            hits.append(app)
+    if not hits:
+        return None
+
+    if len(hits) == 1:
+        app = hits[0]
+        conf = _BODY_MATCH_CONFIDENCE
+        app_position = _norm(str(app.get("position", "")))
+        if app_position and app_position in body_norm:
+            conf = _BODY_MATCH_CONFIDENCE + 0.05
+        return MatchResult(
+            application_id=str(app["application_id"]),
+            confidence=min(conf, 1.0),
+            match_level=MatchLevel.BODY_ENTITIES,
+            evidence=(
+                f"body mentions '{app.get('company')}'"
+                + (
+                    f" and '{app.get('position')}'"
+                    if app_position and app_position in body_norm
+                    else ""
                 )
-    return best
+            ),
+        )
+
+    # Several applications at the mentioned company: role tie-break.
+    if role:
+        scored = [
+            (
+                _role_similarity(role, app.get("position")),
+                app,
+            )
+            for app in hits
+        ]
+        scored.sort(key=lambda item: item[0], reverse=True)
+        best_role, best_app = scored[0]
+        runner_up = scored[1][0] if len(scored) > 1 else 0.0
+        if best_role >= _MIN_ROLE_SIM and (best_role - runner_up) >= _ROLE_TIE_MARGIN:
+            return MatchResult(
+                application_id=str(best_app["application_id"]),
+                confidence=_BODY_MATCH_CONFIDENCE + 0.02,
+                match_level=MatchLevel.BODY_ENTITIES,
+                evidence=(
+                    f"body mentions '{best_app.get('company')}' and role "
+                    f"'{role}' matched '{best_app.get('position')}' "
+                    f"(role_sim={best_role:.2f})"
+                ),
+            )
+
+    return _ambiguous_match(
+        hits[0].get("company"),
+        hits[0],
+        MatchLevel.BODY_ENTITIES,
+        _BODY_MATCH_CONFIDENCE,
+        1.0,
+        len(hits),
+    )
 
 
 def _best_by_semantic(
@@ -221,6 +350,7 @@ def match_email(
     result = _best_by_company(
         applications,
         sender_company,
+        role,
         MatchLevel.SENDER_COMPANY,
         _COMPANY_MATCH_CONFIDENCE,
     )
@@ -232,6 +362,7 @@ def match_email(
     result = _best_by_company(
         applications,
         subject_company,
+        role,
         MatchLevel.SUBJECT,
         _SUBJECT_MATCH_CONFIDENCE,
     )
@@ -239,7 +370,7 @@ def match_email(
         return result
 
     # L4: body entities.
-    result = _best_by_body_entities(applications, body)
+    result = _best_by_body_entities(applications, body, role)
     if result:
         return result
 

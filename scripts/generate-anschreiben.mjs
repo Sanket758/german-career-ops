@@ -414,6 +414,7 @@ async function main() {
       role: roleTitle,
       ref_number: '',
       ...content,
+    };
     
     // Load and render template
     const template = readFileSync(TEMPLATE_PATH, 'utf-8');

@@ -121,14 +121,11 @@ Rules the user set on 2026-10-30. Both are standing instructions, not per-reques
    `output/cover-letter-<company>-<date>.pdf`. (The old
    `generate-application-package.mjs` merge step is legacy; do not reuse it.)
 2. **Run every paragraph/bullet of generated candidate-facing prose through the
-   humanizer before rendering.** Tool: `/home/sanket758/Tools/humanize-browser/humanize.mjs`
-   (workflow documented in that folder's `README.md` + `docs/usage.md`, and the
-   `humanize-browser` skill).
-
-   ```bash
-   cd /home/sanket758/Tools/humanize-browser
-   node humanize.mjs <file.md> --hidden --chunk 60      # output lands in ./out/<name>.txt
-   ```
+   humanizer before rendering.** Use the **`humanize-browser` skill** (loaded as
+   an OpenCode skill), not a direct `humanize.mjs` shell call and not an
+   orchestrator phase. The workflow `/career-ops workflow` has no `humanize`
+   phase: the agent humanizes the body with the skill, reassembles the metadata
+   header + `<!-- humanized: YYYY-MM-DD -->`, then calls `record`.
 
    Then re-lint and re-render: the rewritten text must still pass
    `node scripts/lint-style-guide.mjs` (banned phrases, numerals traceable to
@@ -144,6 +141,28 @@ Rules the user set on 2026-10-30. Both are standing instructions, not per-reques
 ## Code RED Status
 
 The system is in "CODE RED" mode (per brain hot.md): full-time job search only, Masters ends 28 Aug 2026, full-time authorized Germany-wide, junior/mid level, €50-65K target. Any agent session should first run `node scripts/update-system.mjs check` and validate prerequisites with `npm run doctor`.
+
+## Location Policy (2026-11-26 — Germany only)
+The user holds a **German residence permit only**. Consider roles in Germany
+only. Roles outside Germany (including "Remote, Global" / EMEA / APAC) are a
+**hard gate**: consider them only when the JD/company explicitly states visa
+sponsorship, or the posting comes from a source listed in
+`config/profile.yml → visa_sponsorship_sources` (that list is for
+visa-sponsorship-only websites). Non-German locations in `portals.yml` are
+**commented out, not deleted**. Do not re-add them.
+
+## Scan URL contract (2026-11-26)
+The scanner owns the posting URL from the ATS payload. `planScan` rejects any job
+without a valid `http(s)` URL (`reason: 'url'`); `scan.mjs` prints the URL on every
+New-roles line and real runs write `data/daily-scans/<date>.results.json`.
+**Never reconstruct URLs by matching titles** — that produced false apply links.
+Workflow triage discards URL-less items immediately. Posting age is a scoring
+factor (`freshness`: ≤7d +0.3, ≤30d +0.1, ≤90d −0.3, >90d −1.0).
+
+## Historical reports (2026-11-26 flush)
+Reports, generated packages and daily scans dated before 2026-11-26 were moved
+to `/home/sanket758/Projects/german-career-ops-archive-20261126/`. Only reports
+from today onwards belong in `reports/`, `output/` and `data/daily-scans/`.
 
 ## CV Photo Policy (from brain)
 

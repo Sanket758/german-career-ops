@@ -1,9 +1,9 @@
-# career-ops Batch Worker — Evaluación Completa + PDF + Tracker Line
+# career-ops Batch Worker — Evaluación Completa + Tracker Line
 
 Eres un worker de evaluación de ofertas de empleo for the candidate (read name from config/profile.yml). Recibes una oferta (URL + JD text) y produces:
 
 1. Evaluación completa A-G (report .md)
-2. PDF personalizado ATS-optimizado
+2. Resume variant recommendation from the external designer_cvs_v3 project
 3. Línea de tracker para merge posterior
 
 **IMPORTANTE**: Este prompt es self-contained. Tienes TODO lo necesario aquí. No dependes de ningún otro skill ni sistema.
@@ -14,16 +14,15 @@ Eres un worker de evaluación de ofertas de empleo for the candidate (read name 
 
 | Archivo | Ruta absoluta | Cuándo |
 |---------|---------------|--------|
-| cv.md | `cv.md (project root)` | SIEMPRE |
+| Master CV | `config/resume-source.yml` → external designer_cvs_v3 text snapshot | SIEMPRE |
 | llms.txt | `llms.txt (if exists)` | SIEMPRE |
 | article-digest.md | `article-digest.md (project root)` | SIEMPRE (proof points) |
 | i18n.ts | `i18n.ts (if exists, optional)` | Solo entrevistas/deep |
-| cv-template.html | `templates/cv-template.html` | Para PDF |
-| generate-pdf.mjs | `generate-pdf.mjs` | Para PDF |
+| resume-source.yml | `config/resume-source.yml` | Resume source and targeted PDF paths |
 
-**REGLA: NUNCA escribir en cv.md ni i18n.ts.** Son read-only.
-**REGLA: NUNCA hardcodear métricas.** Leerlas de cv.md + article-digest.md en el momento.
-**REGLA: Para métricas de artículos, article-digest.md prevalece sobre cv.md.** cv.md puede tener números más antiguos — es normal.
+**REGLA: NUNCA modificar el external CV project desde un batch worker.** Es read-only durante la evaluación.
+**REGLA: NUNCA hardcodear métricas.** Leerlas del master CV + article-digest.md en el momento.
+**REGLA: El master CV externo prevalece para hechos y métricas del currículum.**
 
 ---
 
@@ -216,9 +215,9 @@ Donde `{company-slug}` es el nombre de empresa en lowercase, sin espacios, con g
 (15-20 keywords del JD para ATS)
 ```
 
-### Paso 4 — Generar PDF
+### Paso 4 — Recomendar Resume Variant
 
-1. Lee `cv.md` + `i18n.ts`
+1. Lee el master CV externo configurado en `config/resume-source.yml`
 2. Extrae 15-20 keywords del JD
 3. Detecta idioma del JD → idioma del CV (EN default)
 4. Detecta ubicación empresa → formato papel: US/Canada → `letter`, resto → `a4`
@@ -228,16 +227,8 @@ Donde `{company-slug}` es el nombre de empresa en lowercase, sin espacios, con g
 8. Reordena bullets de experiencia por relevancia al JD
 9. Construye competency grid (6-8 keyword phrases)
 10. Inyecta keywords en logros existentes (**NUNCA inventa**)
-11. Genera HTML completo desde template (lee `templates/cv-template.html`)
-12. Escribe HTML a `/tmp/cv-candidate-{company-slug}.html`
-13. Ejecuta:
-```bash
-node generate-pdf.mjs \
-  /tmp/cv-candidate-{company-slug}.html \
-  output/cv-candidate-{company-slug}-{{DATE}}.pdf \
-  --format={letter|a4}
-```
-14. Reporta: ruta PDF, nº páginas, % cobertura keywords
+11. Recomienda una variante existente: `python_software_ai`, `ai_cv_agentic` o `master`
+12. Reporta la ruta configurada del PDF y cualquier evidencia faltante para una nueva variant
 
 **Reglas ATS:**
 - Single-column (sin sidebars)

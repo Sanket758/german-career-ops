@@ -38,7 +38,7 @@ Context: I'm evaluating a candidacy for [role] at [company]. I need actionable i
 - How do they position against competition?
 
 ### 6. Candidate Angle
-Given my profile (read from cv.md and profile.yml for specific experience):
+Given my profile (read from the external master CV and profile.yml for specific experience):
 - What unique value do I bring to this team?
 - Which of my projects are most relevant?
 - What story should I tell in the interview?

@@ -1,0 +1,7 @@
+{
+  "mcpServers": {
+    "startupjobs": {
+      "url": "https://mcp.startupjobs.de/sse"
+    }
+  }
+}

@@ -34,7 +34,7 @@
 
 ## Session State
 
-- On first command: init from `config/profile.yml` + `cv.md` + `data/burn-list.tsv`
+- On first command: init from `config/profile.yml` + the external master CV configured in `config/resume-source.yml` + `data/burn-list.tsv`
 - Save to: `data/session-state.json`
 - Reuse for subsequent commands
 - Only reload if user says "update profile" or "update CV"
@@ -57,7 +57,7 @@
 - Session: `data/session-state.json`
 - Knowledge base: `data/knowledge-base.json`
 - Profile: `config/profile.yml`
-- CV: `cv.md`
+- CV evidence: external master CV text configured in `config/resume-source.yml`
 - Tracker: `data/applications.md`
 - Burn list: `data/burn-list.tsv`
 - Pipeline inbox: `data/pipeline.md`

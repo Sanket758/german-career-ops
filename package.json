@@ -16,6 +16,7 @@
     "scan": "node scripts/scan.mjs",
     "scan:loop": "node scripts/scan-loop.mjs",
     "workflow": "node scripts/workflow-orchestrator.mjs",
+    "score:jd": "node scripts/score-jd.mjs",
     "github:inventory": "node scripts/create-github-inventory.mjs",
     "cover-letter": "node scripts/generate-cover-letter-pdf.mjs",
     "cover-letters": "node scripts/generate-cover-letter-pdf.mjs --all",

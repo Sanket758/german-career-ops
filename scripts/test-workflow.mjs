@@ -13,7 +13,6 @@ import {
   classifyFit,
   classifySeniority,
   parseLivenessOutput,
-  humanizerBlocked,
   hasProseApproval,
   selectCvVariant,
   parsePdfInfo,
@@ -56,7 +55,8 @@ test('parseInbox reads the real pipeline file without crashing', () => {
 });
 
 test('parseScore reads the report header format', () => {
-  const report = readFileSync(resolve(root, 'reports/125-flink-2026-10-30.md'), 'utf8');
+  // Fixture is inline: historical reports are flushed out of reports/ daily.
+  const report = '# Evaluation: Fixture\n\n**Date:** 2026-11-26\n**Score:** 3.8/5\n';
   assert.equal(parseScore(report), 3.8);
   assert.equal(parseScore('no score here'), null);
 });
@@ -102,14 +102,12 @@ test('classifyFit uses the shared filters and never silently skips missing data'
   assert.equal(classifySeniority('Member of Technical Staff, ML Research').status, 'pass');
 });
 
-test('parseLivenessOutput, humanizerBlocked and prose approval', () => {
+test('parseLivenessOutput and prose approval', () => {
   const out = `Checking 2 URL(s)...\n✅ active     https://x/1\n❌ expired    https://x/2\n           pattern matched: expired\n`;
   assert.deepEqual(parseLivenessOutput(out), {
     'https://x/1': 'active',
     'https://x/2': 'expired',
   });
-  assert.equal(humanizerBlocked('403 Attention Required! | Cloudflare'), true);
-  assert.equal(humanizerBlocked('Humanized 3 chunks'), false);
   assert.equal(hasProseApproval('body\n<!-- humanized: 2026-11-26 -->'), true);
   assert.equal(hasProseApproval('body'), false);
 });

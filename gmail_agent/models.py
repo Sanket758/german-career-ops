@@ -39,10 +39,12 @@ class MatchLevel(str, Enum):
     """
 
     ID = "id"
+    THREAD = "thread"
     SENDER_COMPANY = "sender_company"
     SUBJECT = "subject"
     BODY_ENTITIES = "body_entities"
     SEMANTIC = "semantic"
+    AUTO_CREATED = "auto_created"
 
 
 class NormalizedEmail(BaseModel):
@@ -100,6 +102,10 @@ class MatchResult(BaseModel):
     confidence: float = Field(ge=0.0, le=1.0)
     match_level: MatchLevel
     evidence: str = ""
+    # True when several applications at the same company fit and the email
+    # carries no role evidence to pick one. The engine queues these for human
+    # review instead of transitioning the wrong role.
+    ambiguous: bool = False
 
 
 class ApplicationEvent(BaseModel):
@@ -126,3 +132,18 @@ class SyncState(BaseModel):
     last_sync_at: datetime | None = None
     last_successful_sync: datetime | None = None
     watch_expiration: datetime | None = None
+
+
+class ImapState(BaseModel):
+    """IMAP sync checkpoint.
+
+    ``uidvalidity`` guards against UID reuse: when Gmail reports a different
+    value than the stored one, all stored UIDs are meaningless and the
+    mailbox must be rescanned from ``last_uid = 0``.
+    """
+
+    account: str = Field(default="me", min_length=1)
+    uidvalidity: int = 0
+    last_uid: int = 0
+    last_sync_at: datetime | None = None
+    last_successful_sync: datetime | None = None

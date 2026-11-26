@@ -55,14 +55,15 @@ When generating any German `Lebenslauf`, verify:
 
 | Red Flag | Penalty | Reasoning |
 | -------- | ------- | --------- |
-| Requires C1 German when user is A2/B1 | -2.0 points | Automatic DQ in most cases |
-| "Senior" or "Principal" title when user is MSc student | -1.5 points | Title inflation mismatch |
-| On-site outside Berlin 5 days/week during MSc | -1.5 points | Logistics impossibility |
-| Defense/security role with non-EU citizenship | -1.0 points | Visa complications |
-| Pure research role at AI lab without PhD | -1.5 points | Credential mismatch |
-| Salary <€15/hour for Werkstudent | -0.5 points | Below market rate |
-| Company has rejected user before | -2.5 points | Burned bridge |
-| Role posted >90 days ago | -1.0 points | Likely already filled |
+| Requires C1 / verhandlungssicheres Deutsch (user is B1) | -1.0 point | Do NOT auto-discard; score down and flag |
+| "Senior" / "Principal" title | -1.5 points | Level mismatch for junior-mid target |
+| On-site outside Germany | -1.5 points | Relocation possible, but outside the authorised work model |
+| Defense/security role with Ü2/Ü3 clearance gate | BLOCKED | Typically requires German citizenship — human decision |
+| Werkstudent / internship / thesis-only | HARD GATE | Full-time only (CODE RED) |
+| Freelance / contractor-only | HARD GATE | Employment target only |
+| Employer visa sponsorship required | HARD GATE | §20 authorization exists without it |
+| Salary below €48K walk-away floor | -2.0 points | Also flag NOT Blue Card eligible if <€45,934.20 |
+| Role posted >90 days ago | -1.0 point | Likely already filled (legitimacy signal, not a score input) |
 
 ## Benjamin Button Strategy
 

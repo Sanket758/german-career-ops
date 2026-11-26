@@ -1,0 +1,11 @@
+# Resume content is user-owned. This public configuration uses the bundled builder.
+# Copy to config/resume-source.yml and adjust paths for another machine.
+provider: bundled_resume_builder
+project_root: "resume"
+
+master:
+  text: "tests/extracted/resume.txt"
+  pdf: "pdfs/resume.pdf"
+
+build_command: "bash build_resume.sh"
+verify_command: "python3 src/verify_resume.py"

@@ -3,7 +3,7 @@
  * workflow-orchestrator.mjs — deterministic phases of the one-go workflow.
  *
  * Phase order (agent fills the LLM gaps — see modes/workflow.md):
- *   init → preflight → scan → triage → [liveness] → humanize → record
+ *   init → preflight → scan → triage → [liveness] → prescore → record
  *        → pdf → readiness → finalize
  *
  * State lives in data/workflow-runs/<run-id>/. All writes are atomic. Child
@@ -13,13 +13,14 @@
 import { spawn, spawnSync } from 'child_process';
 import {
   existsSync, mkdirSync, readFileSync, writeFileSync, renameSync,
-  readdirSync, copyFileSync, appendFileSync, unlinkSync,
+  readdirSync, copyFileSync, appendFileSync,
 } from 'fs';
-import { resolve, join, dirname, basename } from 'path';
+import { resolve, join, dirname } from 'path';
 import { fileURLToPath } from 'url';
 import os from 'os';
 import yaml from 'js-yaml';
 import { loadResumeSource } from './resume-source.mjs';
+import { isValidJobUrl } from './lib/scan-plan.mjs';
 import {
   parseInbox,
   parseScore,
@@ -30,7 +31,6 @@ import {
   classifyFit,
   classifySeniority,
   parseLivenessOutput,
-  humanizerBlocked,
   hasProseApproval,
   selectCvVariant,
   parsePdfInfo,
@@ -44,7 +44,6 @@ import {
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const RUNS_DIR = join(ROOT, 'data', 'workflow-runs');
 const ADDITIONS_DIR = join(ROOT, 'batch', 'tracker-additions');
-const HUMANIZER = '/home/sanket758/Tools/humanize-browser/humanize.mjs';
 const INTEGRITY = ['verify-pipeline.mjs', 'normalize-statuses.mjs', 'dedup-tracker.mjs', 'merge-tracker.mjs'];
 
 function usage() {
@@ -59,7 +58,7 @@ Phases:
   scan        --run=ID
   triage      --run=ID
   liveness    --run=ID [--only=ID,ID]
-  humanize    --run=ID --item=ID [--body=PATH]
+  prescore    --run=ID --item=ID --jd=PATH
   record      --run=ID --item=ID --company=NAME --role=TITLE --score=N --report=PATH --letter-md=PATH
               [--location=CITY] [--lang=en|de] [--clearance=clear|required] [--cv-pdf=PATH] [--hand-written-approved]
   pdf         --run=ID [--item=ID]
@@ -273,6 +272,15 @@ async function cmdTriage(o) {
   const items = [];
   let selected = 0;
   for (const row of unique(inbox.filter((i) => i.state === 'pending' || i.state === 'error'))) {
+    if (!isValidJobUrl(row.url)) {
+      items.push({
+        id: items.length + 1,
+        url: row.url, company: row.company, role: row.role, note: row.note, raw: row.raw,
+        fit: { status: 'skip', reason: 'missing-url' }, liveness: null, status: 'skip',
+        reasons: ['missing-url'],
+      });
+      continue;
+    }
     if (processed.has(row.url) || knownUrls.has(row.url)) continue;
     const expiredNote = /expired|no longer available|position has been filled/i.test(row.note);
     const seniority = classifySeniority(row.role);
@@ -350,71 +358,36 @@ async function cmdLiveness(o) {
   log(dir, `liveness: checked ${targets.length} URL(s)`);
 }
 
-// ── humanize ──────────────────────────────────────────────────────────────────
-async function cmdHumanize(o) {
+// ── prescore (advisory pre-score + hard gates) ────────────────────────────────
+async function cmdPrescore(o) {
   const { dir, manifest, workOrder } = loadRunWithOrder(o.run);
   const item = getItem(workOrder, o.item);
-  const bodyPath = resolve(ROOT, o.body || join(dir, `letter-${item.id}.body.md`));
-  if (!existsSync(bodyPath)) fail(`letter body not found: ${bodyPath}`);
-  if (!existsSync(HUMANIZER)) fail(`humanizer not found: ${HUMANIZER}`);
+  const jdPath = resolve(ROOT, o.jd || '');
+  if (!o.jd || !existsSync(jdPath)) fail(`--jd=PATH is required and must exist (got: ${o.jd || 'none'})`);
 
-  const outDir = join(dir, 'humanized');
-  mkdirSync(outDir, { recursive: true });
-  const result = await child(process.execPath, [HUMANIZER, bodyPath, '--hidden', '--chunk', '60', '--out', outDir], { cwd: dirname(HUMANIZER) });
-  const combined = (result.stdout || '') + (result.stderr || '');
-  writeFileSync(join(dir, `humanize-${item.id}.log`), combined, 'utf8');
+  const relOut = join('data', 'workflow-runs', manifest.runId, `prescore-${item.id}.json`);
+  const args = ['--jd=' + o.jd, '--source=' + (item.url || '')];
+  if (item.postedAt) args.push('--posted=' + item.postedAt);
+  const result = await nodeScript('score-jd.mjs', [...args, '--json', '--out=' + relOut]);
+  if (result.code !== 0) fail(`prescore failed: ${result.stderr || result.stdout}`);
+  const scored = JSON.parse(readFileSync(resolve(ROOT, relOut), 'utf8'));
 
-  if (humanizerBlocked(combined)) {
-    block(item, 'humanizer-403');
+  item.prescore = relOut;
+  item.prescoreScore = scored.triageScore;
+  item.prescoreFamily = scored.family;
+  item.prescoreConfidence = scored.confidence;
+  if (scored.hardSkips.length) {
+    const rules = [...new Set(scored.hardSkips.map((h) => h.rule))].join(', ');
+    block(item, `hard-skip:${rules}`);
+    log(dir, `prescore #${item.id}: BLOCKED by hard gate(s): ${rules}`);
     saveRun(dir, manifest, workOrder);
-    log(dir, `humanize #${item.id}: BLOCKED — Cloudflare 403. No workaround attempted.`);
-    console.error(`❌ Humanizer blocked for #${item.id} (Cloudflare 403). Clear the challenge in your own browser and re-run, or supply an explicitly approved hand-written pass.`);
+    console.error(`❌ Hard gate for #${item.id}: ${rules}. No evaluation or PDF produced.`);
     process.exitCode = 1;
     return;
   }
-
-  const produced = join(outDir, basename(bodyPath).replace(/\.md$/i, '.txt'));
-  if (!existsSync(produced)) {
-    block(item, 'humanizer-output-missing');
-    saveRun(dir, manifest, workOrder);
-    log(dir, `humanize #${item.id}: BLOCKED — no output file`);
-    process.exitCode = 1;
-    return;
-  }
-
-  const names = artifactNames(item.company || 'unknown', manifest.date);
-  const header = [
-    `# Cover Letter — ${item.company || 'Unknown'}`,
-    '',
-    `**Position:** ${item.role || 'Unknown'}`,
-    `**Company:** ${item.company || 'Unknown'}`,
-    `**Location:** ${item.location || 'Berlin'}`,
-    `**Date:** ${manifest.date}`,
-    `**Language:** ${item.lang || 'en'}`,
-    `**Subject:** Application for ${item.role || 'the position'}`,
-    '',
-    '---',
-    '',
-  ].join('\n');
-  const body = readFileSync(produced, 'utf8').trim();
-  const letterPath = resolve(ROOT, names.letterMd);
-  mkdirSync(dirname(letterPath), { recursive: true });
-  writeFileSync(letterPath, `${header}${body}\n\n<!-- humanized: ${manifest.date} -->\n`, 'utf8');
-
-  const lint = await nodeScript('lint-style-guide.mjs', [names.letterMd, `--cv=cv.md`, '--tag']);
-  if (lint.code !== 0) {
-    block(item, 'style-gate-failed');
-    saveRun(dir, manifest, workOrder);
-    log(dir, `humanize #${item.id}: BLOCKED — style gate failed`);
-    process.exitCode = 1;
-    return;
-  }
-
-  item.letterMd = names.letterMd;
-  item.status = 'drafted';
-  item.reasons = [];
+  log(dir, `prescore #${item.id}: score=${scored.triageScore} band=${scored.band} confidence=${scored.confidence}`);
+  console.log(`Pre-score #${item.id}: ${scored.triageScore}/5 (${scored.band}), confidence ${scored.confidence} — advisory only.`);
   saveRun(dir, manifest, workOrder);
-  log(dir, `humanize #${item.id}: ok → ${names.letterMd}`);
 }
 
 // ── record ────────────────────────────────────────────────────────────────────
@@ -751,7 +724,7 @@ async function main() {
     scan: cmdScan,
     triage: cmdTriage,
     liveness: cmdLiveness,
-    humanize: cmdHumanize,
+    prescore: cmdPrescore,
     record: cmdRecord,
     pdf: cmdPdf,
     readiness: cmdReadiness,

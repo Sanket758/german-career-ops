@@ -1,0 +1,293 @@
+# Machine-readable policy for the Emmanuel rule set.
+# The human explanation lives in emmanuel_rules.md. Keep the two in sync.
+version: 1
+name: "Emmanuel recruiter review rules"
+
+ats:
+  sections:
+    - "PROFILE SUMMARY"
+    - "CORE COMPETENCIES"
+    - "PROFESSIONAL EXPERIENCE"
+    - "PROJECTS"
+    - "TECHNICAL SKILLS"
+    - "EDUCATION"
+    - "LANGUAGES"
+  contact_tokens:
+    - "@"
+    - "+49"
+    - "Berlin"
+    - "linkedin.com/in/sanket758"
+    - "github.com/Sanket758"
+  name: "Sanket Sadashiv Gadge"
+
+summary:
+  min_words: 55
+  max_words: 110
+  min_projects: 2
+  min_domains: 3
+  min_metrics: 1
+  require_leadership: true
+  forbidden_phrases:
+    - "passionate"
+    - "hard-working"
+    - "hardworking"
+    - "results-driven"
+    - "team player"
+    - "detail-oriented"
+    - "fast learner"
+    - "self-starter"
+    - "think outside the box"
+  projects:
+    - "SKU Vision Pipeline"
+    - "shelf-monitoring"
+    - "shelf monitoring"
+    - "pan-aadhar-ocr"
+    - "FastAPI fintech"
+    - "fintech backend"
+    - "German Career-Ops"
+    - "sanctions"
+    - "Cow Pose"
+    - "Drone"
+    - "Crop Disease"
+    - "React Native"
+    - "Django"
+    - "retail"
+  domains:
+    - "computer vision"
+    - "LLM"
+    - "RAG"
+    - "NLP"
+    - "embeddings"
+    - "retrieval"
+    - "MLOps"
+    - "automation"
+    - "agentic"
+    - "data pipelines"
+    - "backend"
+    - "PyTorch"
+    - "OCR"
+  leadership:
+    - "team lead"
+    - "led"
+    - "leadership"
+    - "cross-functional"
+    - "mentored"
+    - "code review"
+    - "hiring"
+
+# Each competency needs at least `min_keywords` distinct keyword matches in the
+# document, and at least one match inside an experience or project bullet.
+competencies:
+  deployment:
+    label: "Model Deployment and Serving (APIs, inference)"
+    keywords: ["FastAPI", "Cloud Run", "model serving", "inference", "Docker", "REST API", "API"]
+    min_keywords: 2
+  pipelines:
+    label: "Data Pipelines and ETL"
+    keywords: ["pipeline", "ETL", "ingestion", "pandas", "boto3", "AWS Lambda", "data processing"]
+    min_keywords: 2
+  computer_vision:
+    label: "Computer Vision and Image Processing"
+    keywords: ["YOLO", "Detectron2", "OpenCV", "object detection", "segmentation", "image", "pose estimation", "OCR"]
+    min_keywords: 3
+  llm:
+    label: "LLM Integration and Prompt Engineering"
+    keywords: ["Mistral", "LLM", "prompt engineering", "RAG", "schema", "extraction"]
+    min_keywords: 2
+  vector_search:
+    label: "Vector Search and Embeddings"
+    keywords: ["FAISS", "embedding", "DINOv3", "CLIP", "retrieval", "similarity"]
+    min_keywords: 2
+  performance:
+    label: "Performance Optimization and Scalability"
+    keywords: ["latency", "throughput", "multiprocessing", "asyncio", "optimization", "GPU", "scale"]
+    min_keywords: 2
+  mlops:
+    label: "MLOps and Infrastructure (Docker, Terraform, Cloud)"
+    keywords: ["Docker", "Terraform", "CI/CD", "Bitbucket", "GCP", "Cloud Run", "AWS", "deployment"]
+    min_keywords: 2
+  automation:
+    label: "Automation and Workflow Orchestration"
+    keywords: ["cron", "Lambda", "Playwright", "automation", "orchestration", "scheduler", "browser automation"]
+    min_keywords: 2
+  training:
+    label: "Model Training, Fine-tuning and Experimentation"
+    keywords: ["PyTorch", "training", "fine-tun", "transfer learning", "augmentation", "TensorBoard", "ResNet", "Colab", "DataLoader", "hyperparameter"]
+    min_keywords: 2
+  evaluation:
+    label: "Model Evaluation, Monitoring and Validation"
+    keywords: ["F1", "mAP", "IoU", "hold-out", "precision", "recall", "GradCAM", "confidence", "entropy", "validation"]
+    min_keywords: 2
+  labeling:
+    label: "Data Labeling, Annotation and Dataset Curation"
+    keywords: ["LabelImg", "annotation", "labeling", "pseudo-label", "active learning", "dataset", "class balance", "synthetic"]
+    min_keywords: 2
+  collaboration:
+    label: "Collaboration, Documentation and Research"
+    keywords: ["team lead", "cross-functional", "code review", "Zoho Sprints", "standup", "interview", "dissertation", "research", "collaborat"]
+    min_keywords: 2
+  quality:
+    label: "Testing, Code Quality and Delivery"
+    keywords: ["code review", "tests", "CI/CD", "Bitbucket", "Git", "Zoho Sprints", "agile"]
+    min_keywords: 2
+
+profiles:
+  ai_ml:
+    required:
+      - deployment
+      - pipelines
+      - computer_vision
+      - llm
+      - vector_search
+      - performance
+      - mlops
+      - automation
+      - training
+      - evaluation
+      - labeling
+      - collaboration
+  python_backend:
+    required:
+      - deployment
+      - pipelines
+      - vector_search
+      - performance
+      - mlops
+      - automation
+      - collaboration
+      - quality
+  master:
+    required:
+      - deployment
+      - pipelines
+      - computer_vision
+      - llm
+      - vector_search
+      - performance
+      - mlops
+      - automation
+      - training
+      - evaluation
+      - labeling
+      - collaboration
+      - quality
+
+bullet:
+  min_chars: 90
+  max_chars: 320
+  min_tool_hits: 2
+  min_metric_ratio: 0.4
+  min_technique_ratio: 0.7
+  action_verbs:
+    - "Built"
+    - "Trained"
+    - "Deployed"
+    - "Cut"
+    - "Led"
+    - "Designed"
+    - "Automated"
+    - "Curated"
+    - "Evaluated"
+    - "Integrated"
+    - "Reduced"
+    - "Improved"
+    - "Developed"
+    - "Owned"
+    - "Extended"
+    - "Prepared"
+    - "Grew"
+    - "Published"
+    - "Implemented"
+    - "Ran"
+    - "Coordinated"
+    - "Migrated"
+    - "Reached"
+    - "Split"
+    - "Fixed"
+    - "Promoted"
+    - "Separated"
+    - "Resolved"
+  technique_terms:
+    - "pseudo-label"
+    - "active learning"
+    - "transfer learning"
+    - "hold-out"
+    - "multiprocessing"
+    - "asyncio"
+    - "CI/CD"
+    - "schema"
+    - "post-processing"
+    - "augmentation"
+    - "segmentation"
+    - "retrieval"
+    - "ranking"
+    - "validation"
+    - "quantization"
+    - "fine-tun"
+    - "embedding"
+    - "clustering"
+    - "concurrency"
+    - "pipeline"
+    - "OCR"
+    - "evaluation"
+    - "distillation"
+  tool_terms:
+    - "Python"
+    - "FastAPI"
+    - "Flask"
+    - "Django"
+    - "asyncio"
+    - "PyTorch"
+    - "TensorFlow"
+    - "YOLOv5"
+    - "YOLOv8"
+    - "YOLOv10"
+    - "Detectron2"
+    - "ResNet"
+    - "OpenCV"
+    - "Tesseract"
+    - "EasyOCR"
+    - "LabelImg"
+    - "SKU110K"
+    - "pandas"
+    - "boto3"
+    - "BeautifulSoup"
+    - "joblib"
+    - "FAISS"
+    - "DINOv3"
+    - "MobileNetV2"
+    - "CLIP"
+    - "Mistral"
+    - "spaCy"
+    - "Docker"
+    - "Terraform"
+    - "GCP"
+    - "Cloud Run"
+    - "AWS Lambda"
+    - "Lambda"
+    - "Bitbucket"
+    - "Playwright"
+    - "React Native"
+    - "ROS2"
+    - "Gazebo"
+    - "Nav2"
+    - "PX4"
+    - "AprilTag"
+    - "PostgreSQL"
+    - "Zoho Sprints"
+    - "GradCAM"
+    - "TensorBoard"
+    - "Colab"
+    - "MCP"
+    - "OpenCode"
+
+metric_regex: "(\\d+(?:[.,]\\d+)?\\s?%|\\b\\d[\\d,]*(?:\\.\\d+)?\\s?LOC\\b|\\b\\d+(?:\\.\\d+)?\\s?(?:mAP|Hz|ms|cm)\\b|\\b\\d[\\d,.]*\\+|\\d+(?:\\.\\d+)?\\s?percentage points)"
+
+german:
+  relocation_phrase: "Open to relocation anywhere in Germany"
+  authorization_token: "§20"
+  languages_tokens: ["German", "B1"]
+  grade_token: "German grade 1.3"
+  min_pages: 2
+  max_pages: 2
+  min_last_page_fill: 0.5

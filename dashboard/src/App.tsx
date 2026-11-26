@@ -62,6 +62,57 @@ function extractUrl(text: string | undefined | null): string {
 }
 
 /**
+ * Canonical statuses — the 8 values from templates/states.yml.
+ * Anything else must never reach the status-token lookups in the table,
+ * pipeline board or badges, otherwise STATUS_META[status] is undefined and
+ * the whole view crashes.
+ */
+const CANONICAL_STATUSES: Application['status'][] = [
+  'Evaluated',
+  'Applied',
+  'Responded',
+  'Interview',
+  'Offer',
+  'Rejected',
+  'Discarded',
+  'SKIP',
+];
+
+/**
+ * Normalise a raw status string to one of the canonical statuses.
+ * Unknown or hand-edited values degrade to 'Evaluated' instead of crashing
+ * the table on an undefined STATUS_META lookup.
+ */
+function normalizeStatus(raw: string | undefined | null): Application['status'] {
+  const value = String(raw ?? '').trim();
+  const exact = CANONICAL_STATUSES.find((s) => s === value);
+  if (exact) return exact;
+
+  const lower = value.toLowerCase();
+  const byLower = CANONICAL_STATUSES.find((s) => s.toLowerCase() === lower);
+  if (byLower) return byLower;
+
+  // Legacy aliases used by the demo/mock dataset and older trackers.
+  const aliases: Record<string, Application['status']> = {
+    bookmarked: 'Evaluated',
+    screening: 'Responded',
+    accepted: 'Offer',
+    withdrawn: 'Discarded',
+    skipped: 'SKIP',
+    skip: 'SKIP',
+    rejected: 'Rejected',
+    applied: 'Applied',
+    evaluated: 'Evaluated',
+    interview: 'Interview',
+    interviewing: 'Interview',
+    offer: 'Offer',
+    responded: 'Responded',
+    discarded: 'Discarded',
+  };
+  return aliases[lower] ?? 'Evaluated';
+}
+
+/**
  * Convert raw API application to the Application type used by components.
  */
 function toApplication(raw: RawApplication): Application {
@@ -85,7 +136,7 @@ function toApplication(raw: RawApplication): Application {
     role: raw.role,
     date: raw.date,
     score: raw.score,
-    status: raw.status as Application['status'],
+    status: normalizeStatus(raw.status),
     pdf: extractUrl(raw.pdf),
     report: extractUrl(raw.report),
     jobUrl: raw.job_url || '',
@@ -93,6 +144,25 @@ function toApplication(raw: RawApplication): Application {
     priority,
     matchScore: numericScore * 20, // Convert 5-point to percentage
     tags,
+  };
+}
+
+/**
+ * Convert a demo/mock row into an Application.
+ *
+ * The mock dataset uses lowercase stage keys ('skipped', 'bookmarked', …).
+ * They MUST be normalised through normalizeStatus — capitalising them
+ * produced 'Skipped', which is not a canonical status and crashed the
+ * Applications table (STATUS_META lookup on an undefined entry).
+ */
+function toMockApplication(a: (typeof mockApplications)[number]): Application {
+  return {
+    ...a,
+    date: a.appliedDate,
+    score: `${(a.matchScore / 20).toFixed(1)}/5`,
+    status: normalizeStatus(a.status),
+    pdf: '',
+    report: '',
   };
 }
 
@@ -162,33 +232,11 @@ export default function App() {
       } catch (err) {
         console.error('Failed to load data:', err);
         // Fall back to mock data
-        setApplications(mockApplications.map(a => ({
-          ...a,
-          date: a.appliedDate,
-          score: `${(a.matchScore / 20).toFixed(1)}/5`,
-          status: a.status === 'bookmarked' ? 'Evaluated' :
-                  a.status === 'screening' ? 'Responded' :
-                  a.status === 'accepted' ? 'Offer' :
-                  a.status === 'withdrawn' ? 'Discarded' :
-                  (a.status.charAt(0).toUpperCase() + a.status.slice(1)) as Application['status'],
-          pdf: '',
-          report: '',
-        })));
+        setApplications(mockApplications.map(toMockApplication));
       }
     } else {
       // Use mock data when API is not available
-      setApplications(mockApplications.map(a => ({
-        ...a,
-        date: a.appliedDate,
-        score: `${(a.matchScore / 20).toFixed(1)}/5`,
-        status: a.status === 'bookmarked' ? 'Evaluated' :
-                a.status === 'screening' ? 'Responded' :
-                a.status === 'accepted' ? 'Offer' :
-                a.status === 'withdrawn' ? 'Discarded' :
-                (a.status.charAt(0).toUpperCase() + a.status.slice(1)) as Application['status'],
-        pdf: '',
-        report: '',
-      })));
+      setApplications(mockApplications.map(toMockApplication));
     }
 
     setDataLoaded(true);

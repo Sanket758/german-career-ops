@@ -2,7 +2,7 @@
 /**
  * Initialize or restore session state for Career-Ops Germany.
  *
- * Reads config/profile.yml, cv.md, and data/burn-list.tsv to generate
+ * Reads config/profile.yml, the external master CV, and data/burn-list.tsv to generate
  * a compact session-state.json that agents can load in ~500 tokens
  * instead of re-reading all source files (~24k tokens).
  *
@@ -15,6 +15,7 @@
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { readResumeText, loadResumeSource } from './resume-source.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -22,7 +23,6 @@ const PROJECT_ROOT = path.resolve(__dirname, '..');
 
 const SESSION_FILE = path.join(PROJECT_ROOT, 'data', 'session-state.json');
 const PROFILE_FILE = path.join(PROJECT_ROOT, 'config', 'profile.yml');
-const CV_FILE = path.join(PROJECT_ROOT, 'cv.md');
 const BURN_LIST_FILE = path.join(PROJECT_ROOT, 'data', 'burn-list.tsv');
 const APPS_FILE = path.join(PROJECT_ROOT, 'data', 'applications.md');
 const KB_FILE = path.join(PROJECT_ROOT, 'data', 'knowledge-base.json');
@@ -134,8 +134,8 @@ function countApplications() {
 }
 
 /**
- * Extract a summary from cv.md content.
- * @param {string} cvContent - Raw CV markdown.
+ * Extract a summary from the frozen master CV text.
+ * @param {string} cvContent - Extracted master CV text.
  * @returns {object} CV summary object.
  */
 function extractCVSummary(cvContent) {
@@ -240,10 +240,13 @@ function initSession(force = false) {
 
   // Load CV summary
   let cvSummary = { populated: false };
-  if (fs.existsSync(CV_FILE)) {
-    const cvContent = fs.readFileSync(CV_FILE, 'utf8');
+  try {
+    const { source, text: cvContent } = readResumeText();
     cvSummary = extractCVSummary(cvContent);
-    console.log(`  ✓ CV loaded (populated: ${cvSummary.populated})`);
+    cvSummary.source = source.textPath;
+    console.log(`  ✓ Master CV loaded (populated: ${cvSummary.populated})`);
+  } catch (error) {
+    console.log(`  ⚠ Master CV not loaded — ${error.message}`);
   }
 
   // Count applications
@@ -291,7 +294,7 @@ function initSession(force = false) {
   };
 
   session.sources = Object.fromEntries(
-    [PROFILE_FILE, CV_FILE, BURN_LIST_FILE, APPS_FILE, KB_FILE]
+    [PROFILE_FILE, loadResumeSource().textPath, BURN_LIST_FILE, APPS_FILE, KB_FILE]
       .filter(file => fs.existsSync(file))
       .map(file => [path.relative(PROJECT_ROOT, file), fs.statSync(file).mtime.toISOString()])
   );

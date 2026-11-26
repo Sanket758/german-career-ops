@@ -1,0 +1,471 @@
+{
+  "name": "linkedin_jobs_navigation",
+  "version": 1,
+  "source": {
+    "event_json": "Pasted text(10).txt",
+    "puppeteer_export": "Pasted text (2)(1).txt",
+    "relationship": "The Puppeteer export is a code translation of the same recorded event sequence, not an independent demonstration.",
+    "viewport": {
+      "width": 1920,
+      "height": 967
+    },
+    "entry_url": "https://www.linkedin.com/jobs/",
+    "step_count": 100,
+    "event_counts": {
+      "setViewport": 1,
+      "navigate": 2,
+      "click": 44,
+      "keyDown": 23,
+      "change": 7,
+      "keyUp": 23
+    }
+  },
+  "workflow_principle": "Learn semantic intent and verify resulting UI state. Do not replay raw coordinates, generated IDs, or ambiguous clicks.",
+  "workflows": [
+    {
+      "id": "open_jobs",
+      "goal": "Reach the LinkedIn Jobs search/results interface.",
+      "confidence": "medium",
+      "evidence_steps_zero_based": [
+        0,
+        1,
+        2
+      ],
+      "procedure": [
+        "Navigate to https://www.linkedin.com/jobs/.",
+        "Wait for the Jobs landing page.",
+        "Inspect the visible Jobs landing-page links/CTAs.",
+        "Click the visible entry point that opens the jobs search experience.",
+        "Wait until search controls and results UI are visible."
+      ],
+      "observations": [
+        "The recorded click is under a generated JobsHomeATFModule element ID.",
+        "The visible link label and exact semantic purpose were not captured."
+      ],
+      "success_checks": [
+        "Jobs search input is visible.",
+        "Jobs results/search interface is visible."
+      ]
+    },
+    {
+      "id": "search_jobs",
+      "goal": "Search by a complete job title or keyword.",
+      "confidence": "high",
+      "evidence_steps_zero_based": [
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17
+      ],
+      "example_input": "Computer Engineer",
+      "selectors": {
+        "preferred": "[data-testid='typeahead-input']",
+        "accessible_name": "Describe the job you want"
+      },
+      "procedure": [
+        "Locate the visible job keyword input.",
+        "Fill the complete requested keyword in one operation.",
+        "Press Enter once.",
+        "Wait for results to update."
+      ],
+      "success_checks": [
+        "Search field contains the requested keyword.",
+        "Results list is visible and corresponds to the new search."
+      ],
+      "do_not_replay": [
+        "Intermediate values S, C, Computer En, Computer Engineer as separate typing actions.",
+        "Unmatched keyUp events for s, c, and e."
+      ]
+    },
+    {
+      "id": "set_date_posted",
+      "goal": "Select a date-posted filter option.",
+      "confidence": "high",
+      "evidence_steps_zero_based": [
+        4,
+        5,
+        6,
+        7,
+        94,
+        95,
+        96,
+        97
+      ],
+      "selectors": {
+        "filter_accessible_name": "Filter by Date posted",
+        "example_option_text": "Past 24 hours"
+      },
+      "procedure": [
+        "Open the Date posted filter by accessible name.",
+        "Wait for its menu.",
+        "Select the exact requested option by visible text.",
+        "Wait for results to update.",
+        "Verify the option/filter is visibly active."
+      ],
+      "success_checks": [
+        "The expected date filter is visibly selected."
+      ],
+      "uncertainty": "The final URL contains f_TPR=r3600 although the recorded visible option is Past 24 hours. Do not infer or reconcile this discrepancy without checking live UI state."
+    },
+    {
+      "id": "open_remote_filter",
+      "goal": "Open and inspect the Remote filter.",
+      "confidence": "medium",
+      "evidence_steps_zero_based": [
+        18,
+        19,
+        20,
+        21
+      ],
+      "selector": {
+        "accessible_name": "Filter by Remote"
+      },
+      "procedure": [
+        "Find and open the Remote filter.",
+        "Read the actual visible options.",
+        "Select only the exact user-requested mode.",
+        "Verify the active selection."
+      ],
+      "recorded_result": "The filter was interacted with/opened. No exact selected mode is visible in the recording.",
+      "success_checks": [
+        "The requested mode is visibly active."
+      ]
+    },
+    {
+      "id": "interact_other_job_filters",
+      "goal": "Inspect other search filter controls.",
+      "confidence": "low",
+      "evidence_steps_zero_based": [
+        20,
+        21,
+        22,
+        23,
+        24,
+        25
+      ],
+      "observations": [
+        "Repeated clicks target controls exposed as Filter by Jobs and related filter labels/carets.",
+        "No exact selected option or confirmed final state is captured."
+      ],
+      "procedure": [
+        "Identify the intended filter by its current accessible name.",
+        "Open it.",
+        "Inspect options.",
+        "Select the exact requested option.",
+        "Verify selected state."
+      ],
+      "warning": "Do not infer filter category or successful selection from nth-of-type selectors or repeated clicks."
+    },
+    {
+      "id": "set_location",
+      "goal": "Change the job search location and choose a location suggestion.",
+      "confidence": "high_for_interaction_sequence_medium_for_final_confirmation",
+      "evidence_steps_zero_based": [
+        26,
+        27,
+        28,
+        29,
+        30,
+        31,
+        32,
+        33,
+        34,
+        35,
+        36,
+        37,
+        38,
+        39,
+        40,
+        41,
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66
+      ],
+      "selectors": {
+        "location_control": "Accessible name is dynamic: Location <current value>",
+        "editor_wrapper": "[data-testid='ui-core-tiptap-text-editor-wrapper']",
+        "suggestion_container": "[data-testid='lazy-column']",
+        "example_suggestion": "London Area,"
+      },
+      "recorded_location_sequence": [
+        "Initial displayed location: Berlin (40 km).",
+        "Germany-labelled state interacted with.",
+        "Japan entered, with repeated editing attempts.",
+        "A Japan suggestion was explicitly clicked.",
+        "Location was reopened.",
+        "London entered.",
+        "A suggestion labelled London Area, was clicked."
+      ],
+      "likely_final_location": "London Area",
+      "procedure": [
+        "Read the current location control label.",
+        "Open the location editor.",
+        "Inspect the actual contenteditable descendant.",
+        "Replace the old text with the requested location.",
+        "Wait for suggestions.",
+        "Choose the exact matching suggestion by visible text.",
+        "Wait for the displayed location and results to update.",
+        "Verify the location label."
+      ],
+      "success_checks": [
+        "Location control shows the intended city/area.",
+        "Results refresh for the selected location."
+      ],
+      "do_not_replay": [
+        "Generated IDs such as #_r_170_, #_r_189_, and #_r_1eo_.",
+        "The intermediate Japan value when the intended location is different.",
+        "The first suggestion without checking its text."
+      ]
+    },
+    {
+      "id": "inspect_job_result",
+      "goal": "Open a job result and inspect its detail panel.",
+      "confidence": "medium",
+      "evidence_steps_zero_based": [
+        67,
+        68,
+        69,
+        70,
+        71,
+        72,
+        73,
+        74,
+        75,
+        76,
+        77,
+        90
+      ],
+      "selectors": {
+        "result_list_hint": "[data-testid='lazy-column']",
+        "expand_description": "[data-testid='expandable-text-button']",
+        "details_container_pattern": "#JobDetails_AboutTheJob_<job-id>"
+      },
+      "example_job_ids": [
+        "4478256651",
+        "4481554051"
+      ],
+      "procedure": [
+        "Wait for job cards.",
+        "Identify the requested job by visible title/company or other user criteria.",
+        "Click the intended card/title.",
+        "Wait for the details panel to update.",
+        "Verify the title/company in the detail panel.",
+        "Click the description expand control if present.",
+        "Extract the full rendered description."
+      ],
+      "uncertainty": "Several nested job-card button clicks have no captured accessible labels. Do not assume Save, Easy Apply, or another action."
+    },
+    {
+      "id": "extract_job_description",
+      "goal": "Read the complete visible job description.",
+      "confidence": "medium",
+      "evidence_steps_zero_based": [
+        68,
+        75,
+        76,
+        77,
+        78,
+        79,
+        80,
+        81,
+        82,
+        83,
+        84,
+        85,
+        86,
+        87,
+        88,
+        89,
+        90
+      ],
+      "procedure": [
+        "Open the selected job details.",
+        "Expand the description if needed.",
+        "Read text from the job description DOM/accessibility tree.",
+        "Preserve headings and bullets."
+      ],
+      "recorded_keyboard_actions": [
+        "Shift plus ArrowDown repeated three times.",
+        "Ctrl+C attempted."
+      ],
+      "uncertainty": "Clipboard contents and exact selected text range were not captured. Prefer DOM text extraction over keyboard selection."
+    },
+    {
+      "id": "next_results_page",
+      "goal": "Load the next page of job results.",
+      "confidence": "high_for_click_medium_for_success",
+      "evidence_steps_zero_based": [
+        92,
+        93
+      ],
+      "selector": "[data-testid='pagination-controls-next-button-visible']",
+      "procedure": [
+        "Locate the visible, enabled Next pagination control.",
+        "Click once.",
+        "Wait for the results list to refresh.",
+        "Verify the page or result set changed."
+      ],
+      "success_checks": [
+        "New results are visible or the active page changes."
+      ],
+      "uncertainty": "The click is recorded, but no post-click state assertion proves the next page loaded."
+    },
+    {
+      "id": "navigate_search_results_url",
+      "goal": "Understand the final search-results URL observed in the session.",
+      "confidence": "high",
+      "evidence_steps_zero_based": [
+        98,
+        99
+      ],
+      "observed_url": "https://www.linkedin.com/jobs/search-results/?currentJobId=4486156631&keywords=Computer%20Engineer&origin=JOB_SEARCH_PAGE_JOB_FILTER&referralSearchId=0JUtJEwWAQSe4xRq%2FgHq4w%3D%3D&geoId=90009496&f_TPR=r3600",
+      "observed_parameters": {
+        "currentJobId": "4486156631",
+        "keywords": "Computer Engineer",
+        "origin": "JOB_SEARCH_PAGE_JOB_FILTER",
+        "referralSearchId": "session-specific value",
+        "geoId": "90009496",
+        "f_TPR": "r3600"
+      },
+      "warning": "Do not reuse job IDs, referralSearchId, or geoId for a new search. Prefer setting search, location, and filters through the UI and verify the result."
+    }
+  ],
+  "selector_policy": {
+    "priority_order": [
+      "Accessible role/name or label",
+      "Stable-looking data-testid",
+      "Exact visible text scoped to the correct menu/list",
+      "Short CSS selector scoped to a verified container",
+      "XPath or generated selector, only after revalidation",
+      "Coordinates/offsets, last resort only"
+    ],
+    "useful_observed_selectors": [
+      {
+        "purpose": "job keyword input",
+        "selector": "[data-testid='typeahead-input']",
+        "confidence": "high"
+      },
+      {
+        "purpose": "date posted filter",
+        "selector": "accessible name: Filter by Date posted",
+        "confidence": "high"
+      },
+      {
+        "purpose": "date option example",
+        "selector": "visible text: Past 24 hours",
+        "confidence": "high"
+      },
+      {
+        "purpose": "remote filter",
+        "selector": "accessible name: Filter by Remote",
+        "confidence": "medium"
+      },
+      {
+        "purpose": "location editor wrapper",
+        "selector": "[data-testid='ui-core-tiptap-text-editor-wrapper']",
+        "confidence": "medium"
+      },
+      {
+        "purpose": "location suggestions container",
+        "selector": "[data-testid='lazy-column']",
+        "confidence": "low_generic_container"
+      },
+      {
+        "purpose": "expand job description",
+        "selector": "[data-testid='expandable-text-button']",
+        "confidence": "high"
+      },
+      {
+        "purpose": "next results page",
+        "selector": "[data-testid='pagination-controls-next-button-visible']",
+        "confidence": "high"
+      }
+    ],
+    "brittle_patterns": [
+      "Generated IDs such as #_r_6g_, #_r_27l_, #_r_170_, #_r_189_, and #_r_1eo_.",
+      "Generated component IDs such as auto-component-50ffce99-... and auto-component-fbfa1f22-....",
+      "Generated classes such as .fa4lmi, .fa4ayy, .fa4iu3, .fa4l40, .fa4lca, .fa4lal, and .fa4lke.",
+      "Long nth-of-type/nth-child selector chains.",
+      "Long XPath chains through anonymous div elements.",
+      "Coordinate offsets and hard-coded job IDs."
+    ]
+  },
+  "unresolved_questions": [
+    "What was the exact visible label/purpose of the landing page CTA?",
+    "Which Remote option, if any, was selected?",
+    "What exact option was selected in the other job filter controls?",
+    "What did the repeated nested job-card buttons do?",
+    "What exact text range was selected and copied?",
+    "Was London Area visibly confirmed as the final location after the last suggestion click?",
+    "Why did the final URL have f_TPR=r3600 after the visible Past 24 hours option was clicked?",
+    "Did the Next-page click successfully load new results?"
+  ],
+  "agent_rules": [
+    "Treat opening a menu and selecting an option as separate actions.",
+    "Fill complete field values once; do not replay intermediate change snapshots.",
+    "Choose autocomplete suggestions by exact visible text.",
+    "After every meaningful action, wait and verify resulting state.",
+    "Do not identify controls from nth-of-type position alone.",
+    "Do not guess semantics for unlabeled buttons.",
+    "Prefer DOM text extraction to clipboard selection.",
+    "Re-inspect after selector failures; do not keep stale IDs.",
+    "Use normal paced navigation and do not bypass login, CAPTCHA, rate limits, or access controls."
+  ],
+  "imitation_learning_assessment": {
+    "usable_for": [
+      "Procedural skill/SOP construction",
+      "Identifying key LinkedIn Jobs UI landmarks",
+      "Creating a task-level browser automation recipe"
+    ],
+    "not_sufficient_for": [
+      "Reliable state-action imitation learning",
+      "Training a visual policy from screenshots",
+      "Proving every click caused the intended result"
+    ],
+    "missing_data": [
+      "Screenshots/video frames",
+      "DOM or accessibility snapshots before and after actions",
+      "Intent labels for each event",
+      "Success/failure assertions",
+      "Final filter selections",
+      "Clipboard contents",
+      "Post-pagination result state"
+    ],
+    "recommended_future_capture": [
+      "Before-action screenshot or DOM/accessibility snapshot",
+      "Concise intent label",
+      "Semantic target (role, accessible name, visible text, stable test ID)",
+      "Action and input value",
+      "After-action screenshot or DOM/accessibility snapshot",
+      "Explicit success assertion"
+    ]
+  }
+}

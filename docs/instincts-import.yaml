@@ -1,0 +1,244 @@
+---
+id: linkedin-cdp-attach-not-fresh-browser
+trigger: "Applying to LinkedIn Easy Apply jobs requiring persistent logged-in session"
+action: "Attach to existing Brave via chromium.connectOverCDP('http://127.0.0.1:9222'); never launch fresh Chromium which forces re-login"
+confidence: 0.9
+domain: automation
+scope: project
+source: session-extraction
+---
+
+# LinkedIn CDP Attach Pattern
+
+LinkedIn Easy Apply requires a persistent logged-in session. Always attach to the user's running Brave profile via CDP port 9222. Launching a fresh Playwright Chromium would force re-login and trigger bot detection.
+
+**Example:**
+```js
+const browser = await chromium.connectOverCDP('http://127.0.0.1:9222', { timeout: 60000 });
+const page = browser.contexts()[0].pages().find(p => p.url().includes('linkedin.com/jobs'));
+```
+
+---
+
+id: linkedin-click-visible-card-not-hidden-radio
+trigger: "LinkedIn Easy Apply resume/option radio pre-checked but Next button stays inert"
+action: "Click the visible card text via dialog.getByText(name).first().click(), then verify input[type=radio].checked state"
+confidence: 0.9
+domain: automation
+scope: project
+source: session-extraction
+---
+
+# Click Visible Card, Not Hidden Radio
+
+LinkedIn resume/option radio inputs are often pre-checked, but clicking the hidden `<input>` doesn't update React state, leaving "Next" inert. Click the visible card text instead.
+
+**Example:**
+```js
+const card = dialog.getByText(RESUME_NAME, { exact: false }).first();
+await card.click({ timeout: 5000 });
+const ok = await dialog.evaluate((top, name) => [...top.querySelectorAll('input[type=radio]')]
+  .find(r => (r.getAttribute('aria-label') || '').includes(name))?.checked, RESUME_NAME);
+```
+
+---
+
+id: linkedin-jd-pre-screen-block-security-roles
+trigger: "LinkedIn card-title filtering surfaces cybersecurity/consulting roles under AI/CV keywords"
+action: "Read job description before applying; persistently block security-term matches to blocked list so they're skipped across runs"
+confidence: 0.9
+domain: automation
+scope: project
+source: session-extraction
+---
+
+# JD Pre-screen Before Apply
+
+Card-title filtering alone isn't enough. Read the job description before applying; if it mentions security/cyber terms, persistently block the job so it's skipped forever across runs.
+
+**Example:**
+```js
+if (!jd.ok) {
+  const jdKey = jobKey(card.company, card.title);
+  if (!blockedJobs.some(job => job.key === jdKey)) {
+    blockedJobs.push({ key: jdKey, company: card.company, title: card.title, jobId: selectedJobId || '', reason: jd.reason });
+    writeFileSync(blockedFile, JSON.stringify(blockedJobs, null, 2) + '\n');
+  }
+  continue;
+}
+```
+
+---
+
+id: linkedin-separate-history-from-applied-counter
+trigger: "Automation script must respect an application limit with historical rows already present"
+action: "Separate dedup history (all prior submissions) from run counter (this-run submissions only); seed dedup from both TSVs and applications.md Applied rows"
+confidence: 0.9
+domain: automation
+scope: project
+source: session-extraction
+---
+
+# Separate Dedup History from Run Counter
+
+Seeding prior submissions into `applied` and using it for both dedup and `--limit` cap meant historical rows consumed the limit. `history` = all prior submissions (dedup only); `applied` = this-run submissions only (counts toward limit).
+
+---
+
+id: linkedin-german-sponsorship-inverse-answer
+trigger: "German LinkedIn form asks about right to work without sponsorship"
+action: "Answer Yes (German MSc §20 visa = work authorized, no employer sponsorship needed) — add inverse rule before generic 'need sponsorship' rule"
+confidence: 0.9
+domain: automation
+scope: project
+source: session-extraction
+---
+
+# German Work Authorization Inverse Rule
+
+"Right to work without sponsorship" ≠ "need sponsorship". For Germany (§20 job-seeker visa, German MSc), the answer is "Yes". Add this specific inverse rule before the generic sponsor rule.
+
+**Example:**
+```js
+if (/right to work.*without|authorized to work without|without.*need.*sponsor|ohne sponsoring/.test(q)) {
+  return isGermany ? yesNo() : noNo();
+}
+if (/require.*sponsor|need.*sponsor|sponsorship for/.test(q)) {
+  return isGermany ? noNo() : yesNo();
+}
+```
+
+---
+
+id: linkedin-calendar-picker-tolerance
+trigger: "LinkedIn Easy Apply date-picker calendar modal doesn't appear after clicking date field"
+action: "Wrap calendar.waitFor in try/catch; treat absence as unanswered rather than crashing the whole run"
+confidence: 0.85
+domain: automation
+scope: project
+source: session-extraction
+---
+
+# Tolerate Missing Calendar Picker
+
+Some LinkedIn forms don't expose the calendar date picker. Wrap the waitFor in try/catch; treat absence as an unanswered field, not a fatal crash.
+
+**Example:**
+```js
+let calendarVisible = false;
+try { await calendar.waitFor({ state: 'visible', timeout: 3000 }); calendarVisible = true; } catch {}
+if (!calendarVisible) {
+  log('  date calendar did not appear');
+  unanswered.push(f.question || 'start date');
+  continue;
+}
+```
+
+---
+
+id: linkedin-resume-step-loop-discard-and-continue
+trigger: "LinkedIn Easy Apply loops on resume/education question across multiple steps"
+action: "Retry N times, discard the draft, and continue to next job rather than aborting campaign"
+confidence: 0.85
+domain: automation
+scope: project
+source: session-extraction
+---
+
+# Discard Looped Drafts and Continue
+
+Some jobs (e.g. HydroMapper, AI Futures) loop on resume or education questions. Don't abort — retry a few times, discard the draft, and move to the next job.
+
+---
+
+id: linkedin-intern-filter-includes-internship
+trigger: "Filtering out internship roles from Easy Apply cards"
+action: "Include 'internship' in the intern-filter regex, not just '\bintern\b'"
+confidence: 0.8
+domain: automation
+scope: project
+source: session-extraction
+---
+
+# Include 'Internship' in Intern Filter
+
+"\bintern\b" doesn't match "Internship". Use `/\b(intern|internship|werkstudent|working student|ausbildung)\b/i` to filter out all training-level roles.
+
+---
+
+id: linkedin-confirm-submission-by-text-not-click
+trigger: "Verifying LinkedIn Easy Apply submission succeeded"
+action: "Check document.body.innerText for confirmation text ('application sent' / German equivalents) after clicking Submit; click alone is not confirmation"
+confidence: 0.9
+domain: automation
+scope: project
+source: session-extraction
+---
+
+# Confirm Submission by Text
+
+A Submit button click without the LinkedIn confirmation state is not a confirmed application. Verify with `document.body.innerText` matching confirmation patterns before counting as APPLIED.
+
+---
+
+id: linkedin-german-contact-fields-fall-through
+trigger: "German LinkedIn Kontaktinfo form renders email/phone/country-code fields empty"
+action: "Do not return early from contact step; fall through to generic field loop that fills email, phone (+49), mobile, first/last name from profile facts"
+confidence: 0.85
+domain: automation
+scope: project
+source: session-extraction
+---
+
+# German Contact Fields Fall Through
+
+German `Kontaktinfo` forms can render email/phone/country-code empty. Don't return early; fall through to the generic field loop that fills them from profile facts.
+
+---
+
+id: linkedin-in-run-attempted-set-dedup
+trigger: "LinkedIn pagination re-renders same cards causing re-processing"
+action: "Track attempted job keys in a Set within the run; break to next keyword if a page yields zero new attempts after attempts were made"
+confidence: 0.85
+domain: automation
+scope: project
+source: session-extraction
+---
+
+# In-run Attempted Dedup Set
+
+Pagination can re-render the same cards. Track `jobKey(company,title)` in a `Set` during the run; skip already-attempted cards. If a page yields zero new attempts and attempts were made earlier, break to next keyword.
+
+---
+
+id: linkedin-german-title-vocabulary
+trigger: "Matching German AI/CV job titles on LinkedIn Easy Apply"
+action: "Use German keyword vocabulary: KI Engineer, KI Entwickler, Künstliche Intelligenz, Bildverarbeitung, Maschinelles Lernen alongside English terms"
+confidence: 0.8
+domain: automation
+scope: project
+source: session-extraction
+---
+
+# German Title Vocabulary
+
+For German Easy Apply searches, include German terms: KI Engineer, KI Entwickler, Künstliche Intelligenz, Bildverarbeitung, Maschinelles Lernen alongside English AI/CV terms.
+
+---
+
+id: linkedin-cover-letter-german-cv-ai-generic
+trigger: "LinkedIn Easy Apply requests Anschreiben/Cover letter upload (DOC/DOCX/PDF)"
+action: "Upload output/cover-letter-cv-ai-generic.pdf — German, CV/AI-focused, includes §20 work authorization, €50K salary expectation, immediate availability"
+confidence: 0.8
+domain: career-ops
+scope: project
+source: session-extraction
+---
+
+# Generic German CV/AI Cover Letter
+
+A company-generic German Anschreiben for Computer Vision / AI Engineer roles. Covers §20 work authorization (no sponsorship needed), €50K salary expectation, MSc thesis (93.7% retrieval, beats CLIP by 36.8pp), and Big Rattle production CV (YOLOv5/Detectron2, 500+ SKUs, 95%+ precision).
+
+File: `output/cover-letter-cv-ai-generic.pdf`
+
+---

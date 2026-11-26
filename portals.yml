@@ -48,8 +48,31 @@ location_priority:
 # At least 1 positive must match AND 0 negatives must match (case-insensitive).
 
 title_filter:
+  # NOTE on ordering (2026-10-25): `positive` is a flat keyword list and the
+  # matcher is a boolean OR — list order does NOT change which jobs pass.
+  # The blocks below are ordered to document the current role priority:
+  #   1. Python / Software Developer-Engineer
+  #   2. Computer Vision Engineer
+  #   3. AI / ML Engineer
+  #   4. Robotics (lowest)
+  # Real ranking happens in config/profile.yml target_roles and modes/_profile.md.
   positive:
-    # -- AI/ML core roles (Sanket's primary targets) --
+    # -- 1. Python / Software developer roles (highest priority) --
+    # Strict match: the title must literally say Software / Developer.
+    - "Python"
+    - "Software Engineer"
+    - "Software Developer"
+    - "Developer"
+    - "Software"
+    - "Data Engineer"
+    - "Data Scientist"
+    # -- 2. Computer Vision --
+    - "Computer Vision"
+    - "Vision"
+    - "Perception"
+    - "Object Detection"
+    - "Image"
+    # -- 3. AI/ML core roles --
     - "AI"
     - "ML"
     - "Machine Learning"
@@ -60,13 +83,16 @@ title_filter:
     - "NLP"
     - "LLMOps"
     - "MLOps"
-    # -- Computer Vision (strongest fit) --
-    - "Computer Vision"
-    - "Vision"
-    - "Perception"
-    - "Object Detection"
-    - "Image"
-    # -- Robotics --
+    # -- 3b. RAG & Agents --
+    - "Agent"
+    - "Agentic"
+    - "RAG"
+    - "Retrieval"
+    # -- 3c. German AI/ML keywords (DACH market) --
+    - "KI"
+    - "Künstliche Intelligenz"
+    - "KI Engineer"
+    # -- 4. Robotics (lowest priority) --
     - "Robotics"
     - "ROS"
     - "ROS2"
@@ -78,25 +104,6 @@ title_filter:
     - "SLAM"
     - "Motion Planning"
     - "Manipulation"
-    # -- Python/Backend --
-    - "Python"
-    - "Data Engineer"
-    - "Data Scientist"
-    # -- RAG & Agents --
-    - "Agent"
-    - "Agentic"
-    - "RAG"
-    - "Retrieval"
-    # -- German AI/ML keywords (DACH market) --
-    - "KI"
-    - "Künstliche Intelligenz"
-    - "KI Engineer"
-    # -- Software developer roles (2026-10-20: Berlin AI/retail sweep) --
-    # Strict match: the title must literally say Software / Developer.
-    - "Software Engineer"
-    - "Software Developer"
-    - "Developer"
-    - "Software"
   # -- Role-type signal (2026-10-20) --
   # The title must ALSO name a hands-on role. Without it, "Chief of Staff -
   # Strategy & AI Enablement" matches on "AI" and "Guest Experience Agent"
@@ -207,15 +214,19 @@ title_filter:
 # -- Location filter --
 # Filters out jobs outside your target regions to save pipeline space.
 # Uses case-insensitive substring matching on the 'location' string from APIs.
+# 2026-11-26 — Germany-only policy. The user holds a German residence permit;
+# non-German locations are COMMENTED OUT (not deleted) below. A role outside
+# Germany is only considered when the JD/company explicitly states visa
+# sponsorship or the source is listed in config/profile.yml → visa_sponsorship_sources.
 location_filter:
   positive:
-    - Remote
+    # - Remote
     - Germany
     - Deutschland
     - Berlin
     - Munich
     - München
-    - Regional
+    # - Regional
     - Leipzig
     - Brandenburg
     - Dresden
@@ -240,14 +251,14 @@ location_filter:
     - Jena
     - Erlangen
     - Ulm
-    - Europe
-    - EU
-    - Belgium
-    - Poland
-    - Netherlands
-    - Seoul
-    - South Korea
-    - Japan
+    # - Europe
+    # - EU
+    # - Belgium
+    # - Poland
+    # - Netherlands
+    # - Seoul
+    # - South Korea
+    # - Japan
   negative:
     - United States
     - US
@@ -340,6 +351,34 @@ location_filter:
 # Customized for Sanket Gadge: CV/ML Engineer, full-time only, Germany-wide (CODE RED 2026-08-05).
 
 search_queries:
+
+  # PRIORITY ORDER (2026-10-25) — execute top to bottom:
+  #   1. Python / Software Developer-Engineer
+  #   2. Computer Vision
+  #   3. AI / ML
+  #   4. Robotics (all "Track B" blocks) — lowest priority, run last
+  # These are not run by scripts: modes/scan.md Level 3 issues them as
+  # WebSearches in file order, so file order IS the priority signal.
+
+  # ============================================
+  # PRIORITY 1: PYTHON / SOFTWARE (added 2026-10-25)
+  # ============================================
+
+  - name: LinkedIn — Python Software Engineer Berlin (PRIORITY 1)
+    query: 'site:linkedin.com/jobs "Python Developer" OR "Software Engineer" OR "Softwareentwickler" OR "Backend Engineer" Berlin'
+    enabled: true
+
+  - name: StepStone — Python/Software Berlin (PRIORITY 1)
+    query: 'site:stepstone.de "Python" OR "Softwareentwickler" OR "Software Engineer" "Vollzeit" Berlin'
+    enabled: true
+
+  - name: JOIN — Python/Software Berlin (PRIORITY 1)
+    query: 'site:join.com "python developer" OR "software engineer" OR "backend engineer" Berlin'
+    enabled: true
+
+  - name: Greenhouse — Python Software Germany (PRIORITY 1)
+    query: 'site:boards.greenhouse.io OR site:job-boards.greenhouse.io "Python Engineer" OR "Software Engineer" "Python" Germany Berlin'
+    enabled: true
 
   # ============================================
   # TIER 1: BERLIN + NEARBY (PRIMARY)
@@ -477,7 +516,7 @@ search_queries:
     query: 'site:arbeitnow.com "computer vision" OR "perception" OR "object detection" Germany 2026'
     enabled: true
 
-  # -- Robotics / ROS2: Berlin & Nearby (Track B) --
+  # -- Robotics / ROS2: Berlin & Nearby (Track B — LOWEST PRIORITY, run last) --
 
   - name: LinkedIn — ROS2/Robotics Berlin (Track B)
     query: 'site:linkedin.com/jobs "ROS2" OR "ROS 2" OR "TurtleBot3" Berlin'
@@ -602,7 +641,7 @@ search_queries:
     query: '"Edge ML" OR "Edge AI" OR "ONNX" OR "TensorRT" "Engineer" OR "Developer" Germany'
     enabled: true
 
-  # -- Robotics / ROS2: Germany-Wide (Track B) --
+  # -- Robotics / ROS2: Germany-Wide (Track B — LOWEST PRIORITY, run last) --
 
   - name: LinkedIn DE — ROS2/Robotics Germany (Track B)
     query: 'site:linkedin.com/jobs "ROS2" OR "ROS 2" OR "TurtleBot3" Germany'
@@ -660,7 +699,7 @@ search_queries:
     query: 'site:news.ycombinator.com "ML Engineer" OR "AI Engineer" OR "Computer Vision" OR "Robotics" remote Germany'
     enabled: true
 
-  # -- Robotics / ROS2: EU / Remote (Track B) --
+  # -- Robotics / ROS2: EU / Remote (Track B — LOWEST PRIORITY, run last) --
 
   - name: Remotive — Robotics/ROS EU (Track B)
     query: 'site:remotive.com "Robotics" "ROS" remote Europe'
@@ -837,6 +876,28 @@ tracked_companies:
   - name: Black Forest Labs
     careers_url: https://jobs.ashbyhq.com/black-forest-labs
     notes: "Freiburg DE / SF. FLUX image models, ex-Stable Diffusion team."
+    priority: tier1
+    enabled: true
+
+  # -- 2026-10-25 CV shortlist additions (Berlin) --
+  # These were found in the 2026-10-25 high-precision sweep but had no board
+  # entry, so every daily scan silently missed them.
+
+  - name: Airteam
+    careers_url: https://join.com/companies/airteam
+    notes: "Berlin, hybrid. Computer Vision Engineer (m/f/d): 2-4 yrs, PyTorch, GCP, Docker/K8s, MLflow/Argo/Vertex AI; fluent English, German not required; EUR 60-85K. join.com board (Hailey HR has no adapter). Verified 2026-10-25."
+    priority: tier1
+    enabled: true
+
+  - name: LiveEO
+    careers_url: https://liveeo-gmbh.jobs.personio.com/?language=en
+    notes: "Berlin. Satellite/EO computer vision for infrastructure monitoring. Personio board, 22 roles on 2026-10-25. Senior-heavy: most CV/ML seats ask 5+ yrs or defence clearance — that is an evaluation-time filter, not a scan-time one."
+    priority: tier1
+    enabled: true
+
+  - name: Sensmore
+    careers_url: https://jobs.ashbyhq.com/sensmore
+    notes: "Berlin. Perception for autonomous heavy machinery (off-road autonomy). Ashby board, 11 roles on 2026-10-25 incl. Robotics Engineer (ML team) and perception seats. English-first."
     priority: tier1
     enabled: true
 
@@ -1504,10 +1565,9 @@ tracked_companies:
     enabled: true
 
   - name: Agile Robots
-    careers_url: https://www.agile-robots.com/careers
-    scan_method: websearch
-    scan_query: '"Agile Robots" careers jobs "Werkstudent" OR "intern" OR "working student" Munich 2026'
-    notes: "Munich. Physical AI for robotics. Founded by DLR researchers. Audio signal processing WS found."
+    careers_url: https://job-boards.eu.greenhouse.io/agilerobotsse
+    api: https://boards-api.greenhouse.io/v1/boards/agilerobotsse/jobs
+    notes: "Munich. Physical AI for robotics, DLR spin-off. Upgraded 2026-10-25 from websearch-only to its Greenhouse board (agilerobotsse, 71 roles) — the websearch entry only ever saw a fraction of them."
     priority: tier1
     enabled: true
 

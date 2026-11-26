@@ -17,8 +17,12 @@
 
           nodejs
           bun
+          gh
 
           coreutils
+          poppler_utils
+          python3Packages.pyyaml
+          python3Packages.pillow
 
           playwright-driver.browsers
 

@@ -108,6 +108,22 @@ class ProcessOutcome:
     last_successful_sync: datetime | None = None
 
 
+@dataclass
+class SyncResult:
+    """Aggregate of one sync window (bootstrap, incremental, or replay)."""
+
+    messages_seen: int = 0
+    messages_processed: int = 0
+    messages_skipped: int = 0
+    messages_failed: int = 0
+    applications_updated: int = 0
+    needs_review: int = 0
+    events_written: int = 0
+    checkpoint_advanced: bool = False
+    last_history_id: str | None = None
+    last_successful_sync: datetime | None = None
+
+
 def _open_conn(conn: sqlite3.Connection | None) -> tuple[sqlite3.Connection, bool]:
     """Return a usable connection and whether this call owns it."""
     if conn is not None:
@@ -138,29 +154,63 @@ def _process_message(
     events_log: Path,
     dead_letter_log: Path,
 ) -> ProcessOutcome:
-    """Run the full pipeline on one message id (crash-safe ordering).
+    """Fetch and normalize one Gmail message, then run ``process_email``.
 
-    Returns an outcome; never raises for per-message trouble (dead-letter
-    + count instead). SQLite-level errors in the store layer still
-    propagate — those mean the engine is miswired, not that the email is
-    unprocessable.
+    Fetch/normalize failures have no durable row yet, so they are
+    dead-lettered here instead of inside the shared pipeline.
     """
-    outcome = ProcessOutcome(message_id=message_id, status=STATUS_FAILED)
-
-    # Persist raw FIRST (crash-safety: never process before the raw event
-    # is durable). fetch/normalize failures have no durable row yet, but a
-    # valid-envelope email is saved before any downstream stage runs.
     try:
         raw = fetch_message(service, message_id)
         email = normalize_message(raw)
     except (RuntimeError, ValueError) as exc:
+        outcome = ProcessOutcome(message_id=message_id, status=STATUS_FAILED)
         outcome.reason = f"{type(exc).__name__}: {exc}"
         log_dead_letter(
             dead_letter_log,
             {"message_id": message_id, "reason": outcome.reason, "stage": "fetch/normalize"},
         )
         return outcome
+    return process_email(email, conn, events_log=events_log, dead_letter_log=dead_letter_log)
 
+
+def process_email(
+    email: NormalizedEmail,
+    conn: sqlite3.Connection | None = None,
+    *,
+    events_log: Path,
+    dead_letter_log: Path,
+) -> ProcessOutcome:
+    """Run classify → match → transition on one normalized email.
+
+    Transport-independent: the Gmail API sync (``_process_message``) and the
+    IMAP tracker (``scripts/gmail_tracker.py``) both call this, so both
+    transports share one set of matching and state-machine rules.
+
+    Never raises for per-message trouble; SQLite-level errors in the store
+    layer still propagate — those mean the engine is miswired, not that the
+    email is unprocessable.
+    """
+    conn, owns = _open_conn(conn)
+    message_id = email.gmail_message_id
+    outcome = ProcessOutcome(message_id=message_id)
+    try:
+        return _process_normalized(email, conn, events_log, dead_letter_log, outcome)
+    finally:
+        if owns:
+            conn.close()
+
+
+def _process_normalized(
+    email: NormalizedEmail,
+    conn: sqlite3.Connection,
+    events_log: Path,
+    dead_letter_log: Path,
+    outcome: ProcessOutcome,
+) -> ProcessOutcome:
+    message_id = email.gmail_message_id
+
+    # Persist raw FIRST (crash-safety: never process before the raw event
+    # is durable).
     save_normalized_email(email, conn=conn)
 
     # Idempotent skip: a message that is already fully processed with an

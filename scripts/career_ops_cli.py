@@ -15,7 +15,7 @@ Usage:
     python career_ops_cli.py help               # Show all commands
 
 Requires:
-    - Node.js (for scan.mjs, analyze-patterns.mjs, generate-pdf.mjs)
+    - Node.js (for scan.mjs and analyze-patterns.mjs)
     - Ollama running locally (for evaluate/pipeline)
     - playwright (pip) for JD fetching from authenticated portals
 """
@@ -42,7 +42,10 @@ OLLAMA_URL = os.environ.get("OLLAMA_URL", "http://localhost:11434")
 OLLAMA_MODEL = os.environ.get("OLLAMA_MODEL", "gemma4:e2b-it-q4_K_M")
 
 # Key project files
-CV_PATH = PROJECT_ROOT / "cv.md"
+RESUME_TEXT_PATH = Path(os.environ.get(
+    "CAREER_OPS_MASTER_CV_TEXT",
+    str(Path.home() / "Mission - Job" / "sanket" / "designer_cvs_v3" / "tests" / "extracted" / "master.txt"),
+))
 PROFILE_PATH = PROJECT_ROOT / "config" / "profile.yml"
 PROFILE_MD_PATH = PROJECT_ROOT / "modes" / "_profile.md"
 PIPELINE_PATH = PROJECT_ROOT / "data" / "pipeline.md"
@@ -343,13 +346,13 @@ def fetch_jd(url: str) -> str:
 def build_eval_system_prompt() -> str:
     """Build a condensed system prompt for job evaluation.
 
-    Reads cv.md and profile.yml, strips them to essential content,
+    Reads the external master CV text and profile.yml, strips them to essential content,
     and constructs a prompt that fits within small model context windows.
 
     Returns:
         System prompt string optimized for Gemma 4.
     """
-    cv = read_file_safe(CV_PATH, max_chars=3000)
+    cv = read_file_safe(RESUME_TEXT_PATH, max_chars=3000)
     profile = read_file_safe(PROFILE_PATH, max_chars=1500)
     profile_md = read_file_safe(PROFILE_MD_PATH, max_chars=2000)
 

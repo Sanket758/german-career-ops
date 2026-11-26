@@ -164,10 +164,6 @@ export function parseLivenessOutput(output) {
   return result;
 }
 
-export function humanizerBlocked(output) {
-  return /attention required|cloudflare|403\b|turnstile/i.test(String(output || ''));
-}
-
 /** Accept either the external humanizer tag or an explicitly approved hand pass. */
 export function hasProseApproval(text) {
   return /<!--\s*(humanized|hand-written-approved)\b/i.test(String(text || ''));
