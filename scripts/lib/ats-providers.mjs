@@ -480,7 +480,19 @@ function parseSoftgarden(html, company, provider) {
 }
 
 // ── public parse entry point (pure) ──────────────────────────────────────
-export function parsePayload(type, payload, companyName, baseUrl, provider) {
+/**
+ * Parse an ATS payload. Never throws: a schema change returns [] so callers
+ * keep working, but the exception is surfaced (via onError or stderr) so an
+ * empty board is never confused with a failed parse.
+ *
+ * @param {string} type
+ * @param {*} payload
+ * @param {string} companyName
+ * @param {string} baseUrl
+ * @param {object} provider
+ * @param {(message: string) => void} [onError] optional diagnostic sink
+ */
+export function parsePayload(type, payload, companyName, baseUrl, provider, onError) {
   try {
     switch (type) {
       case 'greenhouse': return parseGreenhouse(payload, companyName);
@@ -498,7 +510,10 @@ export function parsePayload(type, payload, companyName, baseUrl, provider) {
       case 'welcomekit': return parseWelcomeKit(payload, companyName, provider);
       default: return [];
     }
-  } catch {
+  } catch (err) {
+    const message = `ATS parser '${type}' failed for ${companyName}: ${err?.message || err}`;
+    if (typeof onError === 'function') onError(message);
+    else console.error(`[ats-providers] ${message}`);
     return [];
   }
 }
@@ -521,8 +536,12 @@ async function get(url, timeoutMs = 20000) {
   }
 }
 
-export async function fetchFromProvider(provider, companyName) {
+export async function fetchFromProvider(provider, companyName, onError) {
   if (!provider) return [];
+  const report = (message) => {
+    if (typeof onError === 'function') onError(message);
+    else console.error(`[ats-providers] ${message}`);
+  };
 
   if (provider.type === 'digitalrecruiters') {
     // The public careers-site API is POST-only. `limit` is honoured, `offset`
@@ -549,7 +568,13 @@ export async function fetchFromProvider(provider, companyName) {
         if (!res.ok) break;
         json = await res.json();
       } catch { break; } finally { clearTimeout(timer); }
-      const batch = parseDigitalRecruiters(json, companyName, provider);
+      let batch;
+      try {
+        batch = parseDigitalRecruiters(json, companyName, provider);
+      } catch (err) {
+        report(`ATS parser 'digitalrecruiters' failed for ${companyName}: ${err?.message || err}`);
+        break;
+      }
       for (const j of batch) {
         if (seen.has(j.url)) continue;
         seen.add(j.url);
@@ -579,7 +604,13 @@ export async function fetchFromProvider(provider, companyName) {
         if (!res.ok) break;
         json = await res.json();
       } catch { break; } finally { clearTimeout(timer); }
-      const page = parseWorkday(json, companyName, provider);
+      let page;
+      try {
+        page = parseWorkday(json, companyName, provider);
+      } catch (err) {
+        report(`ATS parser 'workday' failed for ${companyName}: ${err?.message || err}`);
+        break;
+      }
       jobs.push(...page);
       const total = json?.total ?? json?.jobPostings?.length ?? 0;
       if (!json?.jobPostings?.length || jobs.length >= Math.min(total, 100)) break;
@@ -590,10 +621,15 @@ export async function fetchFromProvider(provider, companyName) {
   const text = await get(provider.url);
 
   if (provider.type === 'personio' || provider.type === 'join' || provider.type === 'softgarden' || provider.type === 'welcomekit') {
-    return parsePayload(provider.type, text, companyName, provider.url, provider);
+    return parsePayload(provider.type, text, companyName, provider.url, provider, report);
   }
 
   let json;
-  try { json = JSON.parse(text); } catch { return []; }
-  return parsePayload(provider.type, json, companyName, provider.url, provider);
+  try {
+    json = JSON.parse(text);
+  } catch (err) {
+    report(`ATS response for '${provider.type}' was not valid JSON (${companyName}): ${err?.message || err}`);
+    return [];
+  }
+  return parsePayload(provider.type, json, companyName, provider.url, provider, report);
 }

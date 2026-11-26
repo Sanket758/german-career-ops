@@ -20,14 +20,29 @@
 
 import { chromium } from 'playwright';
 import { resolve, dirname, basename, join } from 'path';
-import { readFile, writeFile, readdir } from 'fs/promises';
+import { readFile, writeFile } from 'fs/promises';
 import { fileURLToPath } from 'url';
-import { existsSync } from 'fs';
+import { existsSync, readdirSync } from 'fs';
 import { load as loadYaml } from 'js-yaml';
 import { execFileSync } from 'child_process';
 import { STYLE_GUIDE_VERSION } from './lint-style-guide.mjs';
 
-const __dirname = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+// ROOT is the repository root, not scripts/. Keep output/ resolution anchored
+// here so --all sees the real output/ directory where cover letters live.
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const OUTPUT_DIR = resolve(ROOT, 'output');
+
+/**
+ * List the cover-letter Markdown drafts the --all mode should convert.
+ * Exported for tests. Playwright rendering is never triggered here.
+ * @param {string} dir directory to scan (defaults to the repo-root output/)
+ * @returns {string[]} .md filenames
+ */
+export function listCoverLetterDrafts(dir = OUTPUT_DIR) {
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir).filter((f) => f.endsWith('.md'));
+}
+export { ROOT, OUTPUT_DIR };
 
 // ---------------------------------------------------------------------------
 // Config: Read candidate contact info from profile.yml
@@ -39,7 +54,7 @@ const __dirname = resolve(dirname(fileURLToPath(import.meta.url)), '..');
  * @returns {object} Candidate contact info with fallback defaults.
  */
 async function loadProfile() {
-  const profilePath = resolve(__dirname, 'config/profile.yml');
+  const profilePath = resolve(ROOT, 'config/profile.yml');
   try {
     const raw = await readFile(profilePath, 'utf-8');
     const parsed = loadYaml(raw);
@@ -302,8 +317,8 @@ function normalizeTextForATS(html) {
  * @param {string} mdPath - Absolute path to the cover letter .md file.
  */
 function runStyleGate(mdPath) {
-  const lintPath = resolve(__dirname, 'scripts/lint-style-guide.mjs');
-  const cvPath = resolve(__dirname, 'cv.md');
+  const lintPath = resolve(ROOT, 'scripts/lint-style-guide.mjs');
+  const cvPath = resolve(ROOT, 'cv.md');
   try {
     execFileSync(
       process.execPath,
@@ -346,7 +361,7 @@ async function ensureStyleTag(mdPath) {
  */
 async function convertOne(inputPath, outputPath, format = 'a4', lang = 'en') {
   const profile = await loadProfile();
-  const templatePath = resolve(__dirname, 'templates/cover-letter-template.html');
+  const templatePath = resolve(ROOT, 'templates/cover-letter-template.html');
 
   if (!existsSync(templatePath)) {
     console.error('❌ Template not found:', templatePath);
@@ -435,7 +450,7 @@ async function convertOne(inputPath, outputPath, format = 'a4', lang = 'en') {
 
 
   // Resolve font paths to absolute file:// URLs
-  const fontsDir = resolve(__dirname, 'fonts');
+  const fontsDir = resolve(ROOT, 'fonts');
   html = html.replace(
     /url\(['"]?\.\/fonts\//g,
     `url('file://${fontsDir}/`
@@ -580,16 +595,15 @@ async function main() {
     process.exit(1);
   }
 
-  // --all mode: convert every cover-letter-*.md in output/
+  // --all mode: convert every cover-letter-*.md in the repo-root output/
   if (allMode) {
-    const outputDir = resolve(__dirname, 'output');
+    const outputDir = OUTPUT_DIR;
     if (!existsSync(outputDir)) {
       console.error('❌ output/ directory not found');
       process.exit(1);
     }
 
-    const files = await readdir(outputDir);
-    const mdFiles = files.filter(f => f.endsWith('.md'));
+    const mdFiles = listCoverLetterDrafts(outputDir);
 
     if (mdFiles.length === 0) {
       console.log('📭 No .md files found in output/');
@@ -662,7 +676,12 @@ Examples:
   await convertOne(inputPath, outputPath, format, lang);
 }
 
-main().catch((err) => {
-  console.error('❌ Failed:', err.message);
-  process.exit(1);
-});
+// Only run the CLI when invoked directly — importing this module for tests
+// must not render PDFs or call process.exit().
+const isMain = process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1]);
+if (isMain) {
+  main().catch((err) => {
+    console.error('❌ Failed:', err.message);
+    process.exit(1);
+  });
+}

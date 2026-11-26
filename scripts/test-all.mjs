@@ -12,7 +12,7 @@
  */
 
 import { execSync } from 'child_process';
-import { readFileSync, existsSync, readdirSync } from 'fs';
+import { readFileSync, existsSync, readdirSync, mkdtempSync, writeFileSync, rmSync } from 'fs';
 import { join, dirname, resolve } from 'path';
 import { fileURLToPath, pathToFileURL } from 'url';
 
@@ -294,6 +294,55 @@ if (fileExists('VERSION')) {
   }
 } else {
   fail('VERSION file missing');
+}
+
+// ── 11. UPDATER ROOT ─────────────────────────────────────────────
+
+console.log('\n11. Updater root resolution');
+
+try {
+  const updater = await import(pathToFileURL(join(SCRIPTS_DIR, 'update-system.mjs')).href);
+  if (updater.ROOT === ROOT) {
+    pass('update-system ROOT resolves to repo root');
+  } else {
+    fail(`update-system ROOT is ${updater.ROOT}, expected ${ROOT}`);
+  }
+  if (updater.localVersion() === readFile('VERSION').trim()) {
+    pass('update-system localVersion() reads root VERSION');
+  } else {
+    fail(`update-system localVersion() returned ${updater.localVersion()}`);
+  }
+} catch (e) {
+  fail(`Updater root test crashed: ${e.message}`);
+}
+
+// ── 12. COVER LETTER --all DISCOVERY ─────────────────────────────
+
+console.log('\n12. Cover letter --all discovery');
+
+try {
+  const cover = await import(pathToFileURL(join(SCRIPTS_DIR, 'generate-cover-letter-pdf.mjs')).href);
+  if (cover.OUTPUT_DIR === join(ROOT, 'output')) {
+    pass('cover-letter --all resolves output/ from repo root');
+  } else {
+    fail(`cover-letter OUTPUT_DIR is ${cover.OUTPUT_DIR}`);
+  }
+  // Discovery is tested against a scratch dir so no data/output/ is written.
+  const scratch = mkdtempSync('/tmp/opencode/cover-discovery-');
+  try {
+    writeFileSync(join(scratch, 'cover-letter-acme.md'), 'draft');
+    writeFileSync(join(scratch, 'cover-letter-beta.pdf'), 'not a draft');
+    const found = cover.listCoverLetterDrafts(scratch);
+    if (found.length === 1 && found[0] === 'cover-letter-acme.md') {
+      pass('root-output .md drafts are discovered without rendering');
+    } else {
+      fail(`listCoverLetterDrafts returned ${JSON.stringify(found)}`);
+    }
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
+} catch (e) {
+  fail(`Cover letter discovery test crashed: ${e.message}`);
 }
 
 // ── SUMMARY ─────────────────────────────────────────────────────

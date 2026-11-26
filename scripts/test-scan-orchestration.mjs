@@ -165,5 +165,29 @@ const job = (over = {}) => ({
   check(invalid.accepted.length === 0, 'role with a non-http URL is rejected');
 }
 
+// 15. distinct LinkedIn postings with the same title are not deduped away
+{
+  const r = planScan({
+    ...mkBase(),
+    jobs: [
+      job({ title: 'AI Engineer', company: 'Acme', url: 'https://www.linkedin.com/jobs/view/1111111111', date: null }),
+      job({ title: 'AI Engineer', company: 'Acme', url: 'https://www.linkedin.com/jobs/view/2222222222', date: null }),
+    ],
+  });
+  check(r.accepted.length === 2, 'distinct LinkedIn jobIds with one title are both accepted', `got ${r.accepted.length}`);
+}
+
+// 16. an already-known LinkedIn jobId is still rejected
+{
+  const r = planScan({
+    ...mkBase(),
+    seenCompanyRoles: new Set(['acme::ai engineer::jobId=1111111111']),
+    jobs: [job({ title: 'AI Engineer', company: 'Acme', url: 'https://www.linkedin.com/jobs/view/1111111111', date: null })],
+  });
+  check(r.accepted.length === 0 && r.rejected[0]?.reason === 'dup',
+    'already-seen LinkedIn jobId is rejected as dup',
+    `accepted=${r.accepted.length} reason=${r.rejected[0]?.reason}`);
+}
+
 console.log(fail === 0 ? '\nAll cases pass' : `\n${fail} FAILURES`);
 process.exit(fail === 0 ? 0 : 1);

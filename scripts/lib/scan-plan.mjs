@@ -26,6 +26,26 @@ function titleKey(company, title) {
 }
 
 /**
+ * Extract a LinkedIn jobId from a discovered job.
+ *
+ * Mirrors dedup-tracker.mjs:77-87: two LinkedIn postings with the same title
+ * but different jobIds are distinct applications. Accepts the explicit
+ * `jobId=<digits>` / `currentJobId=<digits>` params and the canonical
+ * `/jobs/view/<digits>` URL form.
+ *
+ * @param {object} job
+ * @returns {string|null}
+ */
+export function linkedinJobId(job) {
+  const url = String(job?.url || '');
+  const notes = String(job?.notes || job?.note || '');
+  const explicit = `${url} ${notes}`.match(/\b(?:currentJobId|jobId)=(\d+)\b/i);
+  if (explicit) return explicit[1];
+  const view = url.match(/linkedin\.com\/jobs\/view\/(\d+)/i);
+  return view ? view[1] : null;
+}
+
+/**
  * @param {{
  *   jobs: Array,
  *   titleFilter: (t: string) => boolean,
@@ -85,7 +105,11 @@ export function planScan(input) {
     }
 
     const url = String(job.url || '');
-    const key = titleKey(job.company, job.title);
+    const id = linkedinJobId(job);
+    const baseKey = titleKey(job.company, job.title);
+    // Distinct LinkedIn postings sharing a title must not collapse: key the
+    // seen-set by jobId when one is available (mirrors dedup-tracker.mjs).
+    const key = id ? `${baseKey}::jobId=${id}` : baseKey;
     if ((url && seenUrls.has(url)) || seenCompanyRoles.has(key)) {
       rejected.push({ job, reason: 'dup' });
       continue;
@@ -94,6 +118,7 @@ export function planScan(input) {
     // Claim it now so the same URL twice in one batch yields one row.
     if (url) seenUrls.add(url);
     seenCompanyRoles.add(key);
+    if (id) seenCompanyRoles.add(baseKey);
 
     accepted.push({ ...job, dateReason: win.reason, ageDays: win.ageDays });
   }

@@ -17,6 +17,34 @@ function esc(s) {
   return String(s ?? '').replace(/\|/g, '\\|').replace(/\n/g, ' ').trim();
 }
 
+/**
+ * Count new-offer rows in a daily-scan digest TSV.
+ *
+ * New format (buildDigestTsv): a header row followed by tab-separated rows
+ * where the URL lives in column index 5. Legacy format: one bare http(s) URL
+ * per line. A row is counted only when it actually carries an http(s) URL, so
+ * a header or a blank/malformed row never inflates the count.
+ *
+ * @param {string} text raw contents of data/daily-scans/<date>.tsv
+ * @returns {number}
+ */
+export function countDigestOffers(text) {
+  let count = 0;
+  for (const raw of String(text ?? '').split('\n')) {
+    const line = raw.trim();
+    if (!line) continue;
+    if (line.includes('\t')) {
+      const cols = line.split('\t');
+      if ((cols[0] || '').trim().toLowerCase() === 'date') continue; // header
+      if (/^https?:\/\//.test((cols[5] || '').trim())) count++;
+      continue;
+    }
+    // Legacy bare-URL format
+    if (/^https?:\/\//.test(line)) count++;
+  }
+  return count;
+}
+
 function sortJobs(jobs) {
   return [...jobs].sort((a, b) => {
     const ad = a.date || '';
@@ -49,7 +77,7 @@ export function buildDigest(input) {
   L.push(`# Daily Scan — ${date}`);
   L.push('');
   L.push(`**Companies scanned:** ${companies.length} · **New roles:** ${jobs.length} · **Errors:** ${errored.length}  `);
-  L.push(`**Window:** 7-day window. Roles with no posting date are kept and marked \`undated\`.`);
+  L.push(`**Window:** ${windowDays}-day window. Roles with no posting date are kept and marked \`undated\`.`);
   L.push('');
 
   if (jobs.length === 0) {
