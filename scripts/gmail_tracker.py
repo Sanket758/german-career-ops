@@ -16,18 +16,13 @@ import subprocess
 import sys
 import os
 from pathlib import Path
-
-import sqlite3
 from datetime import datetime, timedelta, timezone
 
-from gmail_agent.classifier import classify_email, EVENT_TYPES
 from gmail_agent.db import get_connection, init_db
 from gmail_agent.history import load_imap_state, save_imap_state
 from gmail_agent.imap_transport import ImapClient, ImapConfig
-from gmail_agent.models import NormalizedEmail, MatchResult, MatchLevel
-from gmail_agent.matcher import match_email
-from gmail_agent.store import get_all_applications, save_application, STATUS_PROCESSED
-from gmail_agent.sync import SyncResult, ProcessOutcome
+from gmail_agent.models import NormalizedEmail
+from gmail_agent.sync import SyncResult, ProcessOutcome, _merge_outcome
 
 # ── Paths ──────────────────────────────────────────────────────────────
 
@@ -38,62 +33,9 @@ NOTICE_PATH = Path.home() / "Desktop" / "gmail-notice.txt"
 
 IMAP_PASSWORD_PATH = Path("~/Documents/.secrets/gmail-app-password").expanduser()
 IMAP_FOLDERS = os.environ.get("IMAP_FOLDERS", "INBOX").split(",")
-APPLICATIONS_MD = DATA_DIR / "applications.md"
 
 
 # ── Helpers ──────────────────────────────────────────────────────────
-
-
-def _init_applications() -> int:
-    """Seed the applications table from data/applications.md on first run."""
-    import sqlite3 as _sqlite
-    from gaml_agent.store import get_all_applications as _get_all
-    
-    db_path = PROJECT_ROOT / "gmail_agent" / "gmail.db"
-    conn = _sqlite.connect(str(db_path))
-    
-    # Check if applications table already has data
-    cursor = conn.execute("SELECT COUNT(*) FROM applications")
-    count = cursor.fetchone()[0]
-    
-    if count == 0:
-        # Import from applications.md
-        import sys as _sys
-        sys.path.insert(0, str(PROJECT_ROOT))
-        from gmail_agent.store import init_db as _init_db
-        _init_db(conn)
-        
-        # Read applications.md and insert
-        from gmail_agent.store import init_db as _init_db2
-        _init_db2(conn)
-        
-        # Read applications.md manually and insert
-        apps_md = Path(APPLICATIONS_MD).read_text(encoding="utf-8").splitlines()
-        for line in apps_md:
-            line = line.strip()
-            if not line or line.startswith("|---") or line.startswith("#"):
-                continue
-            parts = [p.strip() for p in line.split("|") if p.strip()]
-            if len(parts) >= 6 and parts[0] != "#":
-                try:
-                    _ = int(parts[0])  # must be a number
-                except ValueError:
-                    continue
-                # parts[1]=Date, parts[2]=Company, parts[3]=Role, parts[4]=Score, parts[5]=Status
-                company = parts[2] if len(parts) > 2 else ""
-                role = parts[3] if len(parts) > 3 else ""
-                status = parts[5] if len(parts) > 5 else "APPLIED"
-                if company and role and status:
-                    conn.execute(
-                        """INSERT OR IGNORE INTO applications (application_id, company, position, status, applied_at, last_updated)
-                           VALUES (?, ?, ?, ?, ?, ?)""",
-                        (f"app-{len(cursor.execute('SELECT COUNT(*) FROM applications').fetchone()[0] + 1)}",
-                         company, role, status, None, None),
-                    )
-        conn.commit()
-    
-    conn.close()
-    return 0
 
 
 def _get_since_date(last_sync_at: datetime | None) -> datetime | None:
@@ -210,7 +152,10 @@ def main() -> int:
                 dead_letter_log=DATA_DIR / "dead-letter.jsonl",
                 outcome=PO(message_id=email.gmail_message_id),
             )
-            # Track result
+            # CRITICAL: fold this outcome into the aggregate BEFORE the
+            # checkpoint guard below. Without this, messages_failed stays 0
+            # and the guard advances past failed UIDs → silent mail loss.
+            _merge_outcome(result, outcome)
             if outcome.status == "failed":
                 failed_uids.append(uid)
                 print(f"  ⛔ UID {uid} failed: {outcome.reason}")
@@ -220,6 +165,7 @@ def main() -> int:
 
         except Exception as exc:  # noqa: BLE001 — defensive
             print(f"  ⚠ UID {uid} unexpected error: {exc}")
+            result.messages_failed += 1
             failed_uids.append(uid)
 
     # ------------------------------------------------------------------

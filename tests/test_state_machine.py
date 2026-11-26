@@ -15,6 +15,8 @@ from gmail_agent.state_machine import (
     apply_transition,
     can_transition,
     is_terminal,
+    normalize_state,
+    to_tracker_status,
 )
 
 
@@ -23,8 +25,11 @@ from gmail_agent.state_machine import (
 
 def test_statuses_is_the_canonical_set():
     assert set(STATUSES) == {
-        "APPLIED", "ACKNOWLEDGED", "SCREENING", "INTERVIEW",
-        "ASSESSMENT", "OFFER", "REJECTED", "WITHDRAWN", "HIRED",
+        # templates/states.yml tracker vocabulary
+        "EVALUATED", "APPLIED", "RESPONDED", "INTERVIEW", "OFFER",
+        "REJECTED", "DISCARDED", "SKIP",
+        # finer-grained internal stages kept for compatibility
+        "ACKNOWLEDGED", "SCREENING", "ASSESSMENT", "WITHDRAWN", "HIRED",
     }
 
 
@@ -36,7 +41,7 @@ def test_transitions_cover_every_state_with_known_targets():
 
 
 def test_terminal_states_match_is_terminal():
-    assert TERMINAL_STATES == {"REJECTED", "WITHDRAWN", "HIRED"}
+    assert TERMINAL_STATES == {"REJECTED", "DISCARDED", "WITHDRAWN", "HIRED", "SKIP"}
 
 
 # ── Legal transitions ────────────────────────────────────────────────
@@ -148,7 +153,7 @@ def test_manual_override_still_validates_vocabulary():
 
 
 def test_is_terminal_true_for_terminal_states():
-    for state in ("REJECTED", "WITHDRAWN", "HIRED"):
+    for state in ("REJECTED", "DISCARDED", "WITHDRAWN", "HIRED", "SKIP"):
         assert is_terminal(state), state
 
 
@@ -179,3 +184,63 @@ def test_event_to_state_targets_are_canonical_and_reachable():
         assert target in STATUSES, event_type
         assert target in TRANSITIONS  # state exists in the machine
         assert can_transition("APPLIED", target), f"APPLIED -> {target}"
+
+
+# ── Tracker vocabulary compatibility (P0) ───────────────────────────
+
+
+def test_normalize_state_maps_tracker_labels_and_aliases():
+    assert normalize_state("Applied") == "APPLIED"
+    assert normalize_state(" applied ") == "APPLIED"
+    assert normalize_state("APPLIED") == "APPLIED"
+    assert normalize_state("aplicado") == "APPLIED"
+    assert normalize_state("Evaluated") == "EVALUATED"
+    assert normalize_state("SKIP") == "SKIP"
+    assert normalize_state("monitor") == "SKIP"
+    assert normalize_state("Responded") == "RESPONDED"
+    assert normalize_state("Discarded") == "DISCARDED"
+    assert normalize_state("unknown-value") == "UNKNOWN-VALUE"
+
+
+def test_can_transition_accepts_real_tracker_statuses():
+    # The real gmail.db distribution is Applied 24 / Evaluated 39 / SKIP 5.
+    # Before normalization every one of these returned False, leaving 24
+    # REVIEW events with no consumer.
+    for status in ("Applied", "applied", "APPLIED"):
+        assert can_transition(status, "INTERVIEW"), status
+        assert can_transition(status, "Rejected"), status
+    assert can_transition("Evaluated", "Applied")
+    assert can_transition("evaluated", "Interview")
+    assert not can_transition("SKIP", "Applied")
+    assert not can_transition("SKIP", "Rejected")
+
+
+def test_real_status_distribution_produces_transitions():
+    """Regression for the 68-row DB: Applied 24, Evaluated 39, SKIP 5."""
+    distribution = {"Applied": 24, "Evaluated": 39, "SKIP": 5}
+    assert sum(distribution.values()) == 68
+    transitionable = 0
+    for status, count in distribution.items():
+        if any(can_transition(status, target) for target in ("Applied", "Interview", "Offer", "Rejected")):
+            transitionable += count
+    # 24 Applied + 39 Evaluated can move; the 5 SKIP rows cannot.
+    assert transitionable == 63
+
+
+def test_evaluated_to_applied_is_legal_and_round_trips():
+    assert can_transition("Evaluated", "Applied")
+    assert apply_transition("Evaluated", "Applied") == "APPLIED"
+    assert to_tracker_status(apply_transition("Evaluated", "Applied")) == "Applied"
+
+
+def test_skip_is_terminal_without_auto_transition():
+    assert is_terminal("SKIP")
+    assert not can_transition("SKIP", "Applied")
+    assert apply_transition("SKIP", "Applied", manual_override=True) == "APPLIED"
+
+
+def test_apply_transition_is_case_insensitive():
+    assert apply_transition("Applied", "Interview") == "INTERVIEW"
+    assert apply_transition("applied", "rejected") == "REJECTED"
+    assert to_tracker_status("INTERVIEW") == "Interview"
+    assert to_tracker_status("Applied") == "Applied"

@@ -12,6 +12,8 @@ import html
 import quopri
 import email.utils
 
+from gmail_agent.tracker_additions import write_tracker_additions
+
 try:
     from tqdm import tqdm
 except ImportError:
@@ -418,6 +420,9 @@ def check_emails():
 
     updated = False
     added_companies = set()
+    # CANONICAL WRITE PATH: queue TSV additions instead of writing
+    # data/applications.md directly. The coordinator runs the merge.
+    tracker_additions: list[dict] = []
 
     for update in company_updates:
         matched = False
@@ -451,6 +456,19 @@ def check_emails():
                     parts[6] = f" {new_status} "
                     lines[app["index"]] = "|".join(parts)
                     app["status"] = new_status  # update local representation
+                    tracker_additions.append(
+                        {
+                            "num": parts[1].strip(),
+                            "date": parts[2].strip(),
+                            "company": parts[3].strip(),
+                            "role": parts[4].strip(),
+                            "status": new_status,
+                            "score": parts[5].strip(),
+                            "pdf": parts[7].strip() if len(parts) > 7 else "N/A",
+                            "report": parts[8].strip() if len(parts) > 8 else "N/A",
+                            "notes": parts[9].strip() if len(parts) > 9 else "Gmail status update",
+                        }
+                    )
                     updated = True
                 matched = True
                 break
@@ -484,13 +502,30 @@ def check_emails():
                     "index": apps[-1]["index"] + 1 if apps else len(lines) - 1
                 })
                 added_companies.add(comp)
+                tracker_additions.append(
+                    {
+                        "num": new_id,
+                        "date": date_str,
+                        "company": comp,
+                        "role": role,
+                        "status": new_status,
+                        "score": "0.0/5",
+                        "pdf": "❌",
+                        "report": "N/A",
+                        "notes": "Auto-synced from Gmail",
+                    }
+                )
                 updated = True
-                print(f"Added missing application: {comp} - {role} ({new_status})")
+                print(f"Queued missing application: {comp} - {role} ({new_status})")
 
-    if updated:
-        with open(APPLICATIONS_FILE, "w") as f:
-            f.writelines(lines)
-        print(f"Successfully updated {APPLICATIONS_FILE}.")
+    if tracker_additions:
+        written = write_tracker_additions(
+            tracker_additions, filename_prefix="gmail-sync"
+        )
+        print(
+            f"Queued {len(written)} tracker addition(s) in "
+            "batch/tracker-additions/ — run `node scripts/merge-tracker.mjs`."
+        )
     else:
         print("No job status updates found in recent emails.")
 

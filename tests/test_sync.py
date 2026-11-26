@@ -25,6 +25,7 @@ from gmail_agent.models import SyncState
 from gmail_agent.store import (
     STATUS_PROCESSED,
     count_events_by_type,
+    get_all_applications,
     get_events_for_application,
     get_processing_status,
     save_application,
@@ -151,8 +152,15 @@ def _rejection_message(message_id: str = "m1") -> dict:
 
 
 def test_bootstrap_lists_messages_and_checkpoints_profile_history():
-    _seed_application(conn())
-    pass
+    conn = _new_conn()
+    try:
+        _seed_application(conn)
+        service = FakeGmailService(messages={"m1": _rejection_message("m1")})
+        result = run_sync(service, conn=conn)
+        assert result.messages_seen == 1
+        assert load_checkpoint(conn=conn) == "5000"
+    finally:
+        conn.close()
 
 
 def _bootstrap_service() -> FakeGmailService:
@@ -248,7 +256,7 @@ def test_auto_tier_applies_transition_and_writes_domain_event():
         )
         result = run_sync(service, conn=conn)
         assert result.applications_updated == 1
-        assert result.transitioned is False  # aggregate field does not exist
+        assert get_all_applications(conn=conn)[0]["status"] == "Rejected"
     finally:
         conn.close()
 
@@ -264,8 +272,11 @@ def test_bootstrap_is_idempotent_running_twice():
         first = run_sync(service, conn=conn)
         second = run_sync(service, conn=conn)
         assert first.messages_processed == 1
-        assert second.messages_processed == 0  # body unchanged → skipped each pass
-        assert second.messages_skipped == 1
+        # Second pass sees an empty change window (checkpoint advanced), so
+        # there is nothing to process or skip — still idempotent, no dupes.
+        assert second.messages_processed == 0
+        assert second.messages_skipped == 0
+        assert count_events_by_type("REJECTION", conn=conn) == 1
     finally:
         conn.close()
 
@@ -293,6 +304,43 @@ def test_review_tier_queues_event_without_transition(monkeypatch: pytest.MonkeyP
         assert count_events_by_type(REVIEW_EVENT_TYPE, conn=conn) == 1
         # Review never transitions: application stays APPLIED.
         pass
+    finally:
+        conn.close()
+
+
+def test_ambiguous_match_queues_review_even_at_auto_confidence(monkeypatch: pytest.MonkeyPatch):
+    """Two applications at one company with no role evidence → REVIEW, no write."""
+    conn = _new_conn()
+    try:
+        _seed_application(conn, status="Applied")
+        _fake_classify(monkeypatch, event_type="REJECTION", confidence=0.99)
+
+        import gmail_agent.sync as sync_mod
+        from gmail_agent.models import MatchLevel, MatchResult
+
+        def _ambiguous_match(*args: Any, **kwargs: Any) -> MatchResult:
+            return MatchResult(
+                application_id="req-7777",
+                confidence=0.55,
+                match_level=MatchLevel.SENDER_COMPANY,
+                evidence="ambiguous: 2 applications at 'Acme'",
+                ambiguous=True,
+            )
+
+        monkeypatch.setattr(sync_mod, "match_email", _ambiguous_match)
+        save_checkpoint(SyncState(account=DEFAULT_ACCOUNT, last_history_id="100"), conn=conn)
+        service = FakeGmailService(
+            messages={"m1": _rejection_message("m1")},
+            history_records=[
+                {"id": "200", "messagesAdded": [{"id": "m1", "threadId": "t1"}]}
+            ],
+        )
+        result = run_sync(service, conn=conn)
+        assert result.needs_review == 1
+        assert result.applications_updated == 0
+        assert count_events_by_type(REVIEW_EVENT_TYPE, conn=conn) == 1
+        assert count_events_by_type("REJECTION", conn=conn) == 0
+        assert get_all_applications(conn=conn)[0]["status"] == "Applied"
     finally:
         conn.close()
 
@@ -388,7 +436,7 @@ def test_partial_bootstrap_failure_writes_no_checkpoint():
         conn.close()
 
 
-def test_process_message_dead_letters_fetch_failure(monkeypatch: pytest.MonkeyPatch):
+def test_process_message_dead_letters_fetch_failure(tmp_path):
     conn = _new_conn()
     try:
         _seed_application(conn)
@@ -396,7 +444,13 @@ def test_process_message_dead_letters_fetch_failure(monkeypatch: pytest.MonkeyPa
             messages={"bad": _rejection_message("bad")},
             failed_ids={"bad"},
         )
-        outcome = replay_message(service, "bad", conn=conn)
+        outcome = replay_message(
+            service,
+            "bad",
+            conn=conn,
+            events_log=tmp_path / "events.jsonl",
+            dead_letter_log=tmp_path / "dead-letter.jsonl",
+        )
         assert isinstance(outcome, ProcessOutcome)
         assert outcome.status == "failed"
     finally:
@@ -406,27 +460,39 @@ def test_process_message_dead_letters_fetch_failure(monkeypatch: pytest.MonkeyPa
 # ── replay ──────────────────────────────────────────────────────────
 
 
-def test_replay_message_reprocesses_with_current_classifier(monkeypatch: pytest.MonkeyPatch):
+def test_replay_message_reprocesses_with_current_classifier(monkeypatch: pytest.MonkeyPatch, tmp_path):
     conn = _new_conn()
     try:
         _seed_application(conn)
         service = FakeGmailService(messages={"m1": _rejection_message("m1")})
         # Already processed under the old classifier.
-        run_sync_bootstrap_only(service, conn)
+        run_sync_bootstrap_only(service, conn, tmp_path)
         _fake_classify(monkeypatch, event_type="OFFER", confidence=0.99)
-        outcome = replay_message(service, "m1", conn=conn)
+        outcome = replay_message(
+            service,
+            "m1",
+            conn=conn,
+            events_log=tmp_path / "events.jsonl",
+            dead_letter_log=tmp_path / "dead-letter.jsonl",
+        )
         assert outcome.status == STATUS_PROCESSED
     finally:
         conn.close()
 
 
-def test_replay_since_returns_aggregate_without_moving_checkpoint():
+def test_replay_since_returns_aggregate_without_moving_checkpoint(tmp_path):
     conn = _new_conn()
     try:
         _seed_application(conn)
         save_checkpoint(SyncState(account=DEFAULT_ACCOUNT, last_history_id="100"), conn=conn)
         service = FakeGmailService(messages={"old": _rejection_message("old")})
-        result = replay_since(service, datetime(2026, 1, 1, tzinfo=UTC), conn=conn)
+        result = replay_since(
+            service,
+            datetime(2026, 1, 1, tzinfo=UTC),
+            conn=conn,
+            events_log=tmp_path / "events.jsonl",
+            dead_letter_log=tmp_path / "dead-letter.jsonl",
+        )
         assert isinstance(result, SyncResult)
         assert result.messages_processed >= 1
         assert load_checkpoint(conn=conn) == "100"  # checkpoint untouched
@@ -437,16 +503,17 @@ def test_replay_since_returns_aggregate_without_moving_checkpoint():
 # ── status / heartbeat───────────────────────────────────────────────
 
 
-def test_get_status_shape_after_successful_sync():
+def test_get_status_shape_after_successful_sync(tmp_path):
     conn = _new_conn()
+    dead_letter = tmp_path / "dead-letter.jsonl"
     try:
         _seed_application(conn)
         service = FakeGmailService(
             messages={"m1": _rejection_message("m1")},
             profile_history_id="5000",
         )
-        run_sync(service, conn=conn)
-        status = get_status(conn=conn)
+        run_sync(service, conn=conn, dead_letter_log=dead_letter)
+        status = get_status(conn=conn, dead_letter_log=dead_letter)
         assert status["last_history_id"] == "5000"
         assert status["messages_processed"] == 1
         assert status["needs_review"] == 0
@@ -457,14 +524,43 @@ def test_get_status_shape_after_successful_sync():
         conn.close()
 
 
-def test_get_status_reports_recent_failure():
+def test_get_status_reports_recent_failure(tmp_path):
     conn = _new_conn()
+    dead_letter = tmp_path / "dead-letter.jsonl"
     try:
         service = FakeGmailService(messages={"bad": _rejection_message("bad")}, failed_ids={"bad"})
-        run_sync(service, conn=conn)
-        status = get_status(conn=conn)
-        assert status["messages_failed"] == 1
-        assert status["last_error"] == "bad"
+        result = run_sync(service, conn=conn, dead_letter_log=dead_letter)
+        status = get_status(conn=conn, dead_letter_log=dead_letter)
+        assert result.messages_failed == 1
+        # A real error reason, NOT a bare Gmail message id.
+        assert status["last_error"] and "bad" in status["last_error"]
+        assert status["last_error"] != "bad"
+        assert "transport error" in status["last_error"]
+    finally:
+        conn.close()
+
+
+def test_get_status_reports_review_queue_without_transition(tmp_path, monkeypatch):
+    """24 REVIEW events must be *reported*, never auto-resolved."""
+    conn = _new_conn()
+    dead_letter = tmp_path / "dead-letter.jsonl"
+    try:
+        _seed_application(conn, status="Applied")
+        save_checkpoint(SyncState(account=DEFAULT_ACCOUNT, last_history_id="100"), conn=conn)
+        _fake_classify(monkeypatch, event_type="OFFER", confidence=0.80)
+        service = FakeGmailService(
+            messages={"m1": _rejection_message("m1")},
+            history_records=[
+                {"id": "200", "messagesAdded": [{"id": "m1", "threadId": "t1"}]}
+            ],
+        )
+        run_sync(service, conn=conn, dead_letter_log=dead_letter)
+        status = get_status(conn=conn, dead_letter_log=dead_letter)
+        assert status["review_queue"] == 1
+        assert status["needs_review"] == status["review_queue"]
+        # get_status is read-only: the seeded status is unchanged.
+        apps = get_all_applications(conn=conn)
+        assert apps[0]["status"] == "Applied"
     finally:
         conn.close()
 
@@ -473,10 +569,13 @@ def test_get_status_reports_recent_failure():
 
 
 def _new_conn():
-    import gmail_agent.db as _db
-    from gmail_agent.config import PROJECT_ROOT
+    """A fresh, schema-initialized connection on a throwaway database."""
+    from pathlib import Path
+    import tempfile
 
-    c = _db.get_connection(__import__("tempfile", fromlist=["mkdtemp"]).mkdtemp() / "sync-test.db")
+    import gmail_agent.db as _db
+
+    c = _db.get_connection(Path(tempfile.mkdtemp()) / "sync-test.db")
     init_db(c)
     return c
 
@@ -492,9 +591,14 @@ def _fake_classify(monkeypatch: pytest.MonkeyPatch, event_type: str, confidence:
     monkeypatch.setattr(sync_mod, "classify_email", fake)
 
 
-def run_sync_bootstrap_only(service: FakeGmailService, conn: Any) -> None:
+def run_sync_bootstrap_only(service: FakeGmailService, conn: Any, tmp_path: Any) -> None:
     """Bootstrap helper mirroring run_sync's first-run path."""
-    run_sync(service, conn=conn)
+    run_sync(
+        service,
+        conn=conn,
+        events_log=tmp_path / "events.jsonl",
+        dead_letter_log=tmp_path / "dead-letter.jsonl",
+    )
 
 
 def _seed(conn: Any) -> None:

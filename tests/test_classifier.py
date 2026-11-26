@@ -256,3 +256,46 @@ def test_classify_never_raises_on_barren_email():
     result = classify_email(email)
     assert isinstance(result, ClassificationResult)
     assert 0.0 <= result.confidence <= 1.0
+
+
+# ── inflation regression (P0) ────────────────────────────────────────
+
+
+def test_catalog_phrases_are_lowercased_and_deduped():
+    from gmail_agent.classifier import _LOWER_CATALOG
+
+    for event, (en_words, de_words) in _LOWER_CATALOG.items():
+        assert len(en_words) == len(set(en_words)), event
+        assert len(de_words) == len(set(de_words)), event
+        for phrase in en_words + de_words:
+            assert phrase == phrase.lower(), (event, phrase)
+
+
+def test_two_phrase_offer_mail_stays_in_review_tier():
+    # Pre-fix, duplicate OFFER phrases ("pleased to offer", "offer letter")
+    # doubled the hits on a two-phrase email, pushing it to 0.97 → auto.
+    email = _email(
+        subject="Offer update",
+        body="Congratulations. Your offer letter is attached.",
+        sender="Recruiting <jobs@acme.de>",
+        language="en",
+    )
+    result = classify_email(email)
+    assert result.event_type == "OFFER"
+    assert result.confidence < 0.90
+    assert confidence_tier(result.confidence) == "review"
+
+
+def test_tie_breaks_to_earlier_more_specific_event():
+    # One REJECTION phrase and one SCREENING phrase → tie. EVENT_TYPES puts
+    # REJECTION first (more specific), so it must win deterministically.
+    from gmail_agent.classifier import rule_score
+
+    email = _email(
+        subject="Status",
+        body="Unfortunately. Shortlist.",
+        language="en",
+    )
+    event, score, _ = rule_score(email)
+    assert event == "REJECTION"
+    assert score < 0.90  # two hits → review, not auto

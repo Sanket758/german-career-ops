@@ -25,10 +25,19 @@ Environment:
 import csv
 import datetime
 import os
-import re
 import sys
 from pathlib import Path
-from typing import Optional
+
+from gmail_agent.burn_list import (
+    BURN_COOLDOWN_MONTHS,
+    get_burned_companies,
+    is_company_burned,
+    load_burn_list as _load_burn_list,
+    make_burn_entry,
+    normalize_company,
+    save_burn_list as _save_burn_list,
+)
+from gmail_agent.tracker_additions import write_tracker_additions
 
 # ── Path setup ──────────────────────────────────────────────────────
 GERMANY_ROOT = Path(__file__).resolve().parent.parent
@@ -44,83 +53,17 @@ DE_APPS_MD = GERMANY_ROOT / "data" / "applications.md"
 DE_BURN_LIST = GERMANY_ROOT / "data" / "burn-list.tsv"
 DE_SCAN_HISTORY = GERMANY_ROOT / "data" / "scan-history.tsv"
 
-# Burn list cooldown period
-BURN_COOLDOWN_MONTHS = 6
+# Burn list cooldown period (imported from the shared helper)
 
 
-def normalize_company(name: str) -> str:
-    """Strip legal suffixes and whitespace for fuzzy matching.
-
-    Args:
-        name: Raw company name string.
-
-    Returns:
-        Cleaned, lowercase company name.
-    """
-    name = re.sub(
-        r"(?i)\b(gmbh|inc\.?|llc|corp|group|ag|ltd\.?|se|kg|e\.v\.)\b",
-        "",
-        name,
-    )
-    name = re.sub(r"[,.()\-]+$", "", name).strip()
-    return name.lower()
-
-
+# Local aliases keep the module's old call surface; the implementations live
+# in gmail_agent.burn_list and are shared with rejection_parser.py.
 def load_burn_list() -> list[dict]:
-    """Load existing burn list entries.
-
-    Returns:
-        List of dicts with keys: company, rejection_date, role,
-        reason, earliest_reapply.
-    """
-    entries: list[dict] = []
-    if not DE_BURN_LIST.exists():
-        return entries
-
-    with open(DE_BURN_LIST, "r", encoding="utf-8") as f:
-        reader = csv.DictReader(f, delimiter="\t")
-        for row in reader:
-            entries.append(row)
-    return entries
+    return _load_burn_list(DE_BURN_LIST)
 
 
 def save_burn_list(entries: list[dict]) -> None:
-    """Write burn list back to TSV.
-
-    Args:
-        entries: List of burn list dicts.
-    """
-    fieldnames = [
-        "company",
-        "rejection_date",
-        "role",
-        "reason",
-        "earliest_reapply",
-    ]
-    with open(DE_BURN_LIST, "w", encoding="utf-8", newline="") as f:
-        writer = csv.DictWriter(
-            f, fieldnames=fieldnames, delimiter="\t", extrasaction="ignore"
-        )
-        writer.writeheader()
-        for entry in entries:
-            writer.writerow(entry)
-
-
-def is_company_burned(company: str, burn_list: list[dict]) -> bool:
-    """Check if a company is already in the burn list.
-
-    Args:
-        company: Company name to check.
-        burn_list: Current burn list entries.
-
-    Returns:
-        True if company is already tracked.
-    """
-    normalized = normalize_company(company)
-    for entry in burn_list:
-        if normalize_company(entry.get("company", "")) == normalized:
-            return True
-    return False
+    _save_burn_list(entries, DE_BURN_LIST)
 
 
 def add_to_burn_list(
@@ -146,29 +89,13 @@ def add_to_burn_list(
         print(f"  ⚠️  {company} already in burn list — skipping")
         return False
 
-    # Calculate earliest reapply date (6 months from rejection)
-    try:
-        rej_date = datetime.datetime.strptime(rejection_date, "%Y-%m-%d")
-    except ValueError:
-        rej_date = datetime.datetime.now()
-
-    reapply_date = rej_date + datetime.timedelta(
-        days=BURN_COOLDOWN_MONTHS * 30
-    )
-
-    entry = {
-        "company": company,
-        "rejection_date": rejection_date,
-        "role": role,
-        "reason": reason,
-        "earliest_reapply": reapply_date.strftime("%Y-%m-%d"),
-    }
+    entry = make_burn_entry(company, role, rejection_date, reason)
 
     burn_list.append(entry)
     save_burn_list(burn_list)
     print(
         f"  🔴 Added {company} to burn list "
-        f"(reapply after {reapply_date.strftime('%Y-%m-%d')})"
+        f"(reapply after {entry['earliest_reapply']})"
     )
     return True
 
@@ -281,8 +208,10 @@ def sync_upstream_to_de_tracker() -> int:
     }
     max_id = get_max_tracker_id(apps)
 
-    # Read upstream CSV
-    new_entries: list[str] = []
+    # Read upstream CSV. CANONICAL WRITE PATH: queue TSV additions in
+    # batch/tracker-additions/ — NEVER write data/applications.md directly.
+    # The coordinator runs `node scripts/merge-tracker.mjs` after all agents.
+    additions: list[dict] = []
     with open(UPSTREAM_APPS_CSV, "r", encoding="utf-8") as f:
         reader = csv.DictReader(f)
         for row in reader:
@@ -294,33 +223,28 @@ def sync_upstream_to_de_tracker() -> int:
                 continue
 
             max_id += 1
-            date = row.get("Date", "")
-            role = row.get("Role", "Unknown")
-            status = row.get("Status", "Applied")
-            notes = row.get("Notes", "Synced from Gmail")
-
-            new_line = (
-                f"| {max_id} | {date} | {company} | {role} "
-                f"| 0.0/5 | {status} | ❌ | N/A | {notes} |\n"
+            additions.append(
+                {
+                    "num": max_id,
+                    "date": row.get("Date", ""),
+                    "company": company,
+                    "role": row.get("Role", "Unknown"),
+                    "status": row.get("Status", "Applied"),
+                    "score": "0.0/5",
+                    "pdf": "❌",
+                    "report": "N/A",
+                    "notes": row.get("Notes", "Synced from Gmail"),
+                }
             )
-            new_entries.append(new_line)
             existing_companies.add(normalize_company(company))
-            print(f"  ➕ Added {company} — {role} ({status})")
+            queued = additions[-1]
+            print(f"  ➕ Queued {company} — {queued['role']} ({queued['status']})")
 
-    if new_entries:
-        # Find the insertion point (after last data row, or after header)
-        insert_idx = len(lines)
-        for app in reversed(apps):
-            insert_idx = app["index"] + 1
-            break
+    if additions:
+        written = write_tracker_additions(additions, filename_prefix="gmail-bridge")
+        print(f"  📝 Queued {len(written)} TSV addition(s) for merge-tracker.mjs")
 
-        for i, entry in enumerate(new_entries):
-            lines.insert(insert_idx + i, entry)
-
-        with open(DE_APPS_MD, "w", encoding="utf-8") as f:
-            f.writelines(lines)
-
-    return len(new_entries)
+    return len(additions)
 
 
 def run_upstream_sync() -> bool:

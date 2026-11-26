@@ -2,11 +2,16 @@
 
 Writes:
   data/gmail_tracker.xlsx
-    Sheet 'Applications' — one row per company+role application (from
-    data/applications.md seed + tracker state).
-    Sheet 'Email Log' — one row per detected/processed email.
+    Sheet 'Applications' — one row per application in the REAL gmail.db.
+    Sheet 'Email Log' — one row per processed message in the REAL gmail.db,
+    joined to the real MATCH audit events. No fabricated seed rows.
 
   ~/Desktop/gmail-notice.txt — overwritten each run with a short digest.
+
+The DB is opened read-only (``mode=ro``). Because it uses SQLite WAL, a
+backup must checkpoint the WAL first (``PRAGMA wal_checkpoint(TRUNCATE)``)
+or copy ``gmail.db`` together with ``gmail.db-wal``; copying the main file
+alone loses recent commits. The notice digest repeats this warning.
 
 Usage (from repo root):
     PYTHONPATH=. .career-ops-env/bin/python scripts/gmail_export.py
@@ -14,19 +19,13 @@ Usage (from repo root):
 
 from __future__ import annotations
 
-import json
+import sqlite3
 import sys
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 
 import openpyxl
-
-from gmail_agent.classifier import classify_email
-from gmail_agent.models import MatchResult, MatchLevel
-from gmail_agent.store import get_all_applications
-from gmail_agent.parser import extract_metadata
-from gmail_agent.imap_transport import normalize_imap_message
-from gmail_agent.messages import parse_date, detect_language
 
 # ── Paths ──────────────────────────────────────────────────────────────
 
@@ -36,49 +35,107 @@ DESKTOP = Path.home() / "Desktop"
 XLSX_PATH = DATA_DIR / "gmail_tracker.xlsx"
 NOTICE_PATH = DESKTOP / "gmail-notice.txt"
 
-APPLICATIONS_MD = DATA_DIR / "applications.md"
+REAL_DB_PATH = PROJECT_ROOT / "gmail_agent" / "gmail.db"
+
+WAL_NOTE = (
+    "Backup note: gmail.db uses SQLite WAL. Checkpoint it "
+    "(PRAGMA wal_checkpoint(TRUNCATE)) or copy gmail.db-wal alongside it; "
+    "copying gmail.db alone loses recent commits."
+)
 
 
 # ── Helpers ──────────────────────────────────────────────────────────
 
 
-def _format_date(value: datetime | None) -> str:
+def _format_date(value: datetime | str | None) -> str:
+    """Format a datetime or the ISO timestamp string stored in gmail.db."""
     if not value:
         return ""
+    if isinstance(value, str):
+        try:
+            value = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        except ValueError:
+            return value[:16]
     return value.strftime("%Y-%m-%d %H:%M")
 
 
-def _read_applications_md() -> list[dict[str, str]]:
-    """Parse data/applications.md into a list of {company, role, status} dicts.
+def read_tracker_snapshot(db_path: Path | None = None) -> dict[str, list[dict]]:
+    """Read applications/messages/MATCH events from the real DB, read-only.
 
-    Format: | # | Date | Company | Role | Score | Status | PDF | Report | Notes |
-    Skips the title line and separator, only processes data rows where
-    the first pipe-delimited field is a numeric row identifier.
+    Returns ``{"applications": [...], "messages": [...], "matches": [...]}``.
+    Missing tables or an unreadable DB yield empty lists — never fabricated
+    placeholder rows.
     """
-    rows: list[dict[str, str]] = []
-    if not APPLICATIONS_MD.exists():
-        return rows
-    lines = APPLICATIONS_MD.read_text(encoding="utf-8").splitlines()
-    for line in lines:
-        stripped = line.strip()
-        if not stripped or not stripped.startswith("|"):
-            continue
-        # Skip the title line (starts with "# " after pipe) and separator
-        parts = [p.strip() for p in stripped.split("|") if p.strip()]
-        # parts[0] is the row number — skip if it's "#" (header) or non-numeric
-        if not parts or parts[0] == "#":
-            continue
+    path = Path(db_path or REAL_DB_PATH)
+    snapshot: dict[str, list[dict]] = {
+        "applications": [], "messages": [], "matches": [],
+    }
+    if not path.exists():
+        return snapshot
+    try:
+        conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+        conn.row_factory = sqlite3.Row
+    except sqlite3.Error:
+        return snapshot
+    try:
+        for key, table in (
+            ("applications", "applications"),
+            ("messages", "gmail_messages"),
+        ):
+            try:
+                snapshot[key] = [
+                    dict(row)
+                    for row in conn.execute(f"SELECT * FROM {table}")
+                ]
+            except sqlite3.Error:
+                pass
         try:
-            int(parts[0])  # must be a number to be a data row
-        except ValueError:
-            continue  # not a data row (e.g. header row with "#")
-        # Data row: parts[1]=Date, parts[2]=Company, parts[3]=Role, parts[4]=Score, parts[5]=Status
-        if len(parts) >= 6:
-            company = parts[2] if len(parts) > 2 else ""
-            role = parts[3] if len(parts) > 3 else ""
-            status = parts[5] if len(parts) > 5 else ""
-            if company and role and status:
-                rows.append({"company": company, "role": role, "status": status})
+            snapshot["matches"] = [
+                dict(row)
+                for row in conn.execute(
+                    "SELECT * FROM application_events WHERE event_type = 'MATCH'"
+                )
+            ]
+        except sqlite3.Error:
+            pass
+    finally:
+        conn.close()
+    return snapshot
+
+
+def _real_email_log_rows(snapshot: dict[str, list[dict]]) -> list[dict]:
+    """Build truthful Email Log rows from real messages + MATCH events."""
+    matches: dict[str, dict] = {}
+    for event in snapshot.get("matches", []):
+        mid = str(event.get("gmail_message_id", ""))
+        if mid and mid not in matches:
+            matches[mid] = event
+
+    rows: list[dict] = []
+    for msg in snapshot.get("messages", []):
+        mid = str(msg.get("gmail_message_id", ""))
+        classification = str(msg.get("classification") or "")
+        if not mid:
+            continue
+        # Show messages the engine actually classified; ignore unprocessed
+        # noise (the old export fabricated identity-free rows instead).
+        if not classification or classification == "NONE":
+            continue
+        event = matches.get(mid, {})
+        rows.append(
+            {
+                "gmail_message_id": mid,
+                "thread_id": msg.get("thread_id", ""),
+                "sender": msg.get("sender", ""),
+                "subject": msg.get("subject", ""),
+                "classification": classification,
+                "event_type": classification,
+                "application_id": event.get("application_id", ""),
+                "match_evidence": event.get("evidence", ""),
+                "received_at": msg.get("received_at"),
+                "language": msg.get("language", ""),
+            }
+        )
     return rows
 
 
@@ -166,80 +223,31 @@ def _write_notice(digest_lines: list[str]) -> None:
 
 
 def main() -> int:
-    # Load seeded applications from data/applications.md
-    seeded_apps = _read_applications_md()
+    # TRUTHFUL SOURCE: the real gmail.db, opened read-only. No scratch DB,
+    # no fabricated "seed email" rows.
+    snapshot = read_tracker_snapshot(REAL_DB_PATH)
+    applications = [
+        {
+            "company": app.get("company", ""),
+            "role": app.get("position", ""),
+            "status": app.get("status", ""),
+        }
+        for app in snapshot["applications"]
+    ]
+    email_rows = _real_email_log_rows(snapshot)
 
-    # Load existing tracker applications from store
-    conn = None  # we'll use a temporary connection
-    try:
-        from gmail_agent.db import get_connection, init_db
-
-        tmp_db = PROJECT_ROOT / "gmail_agent" / "tmp_export.db"
-        if tmp_db.exists():
-            tmp_db.unlink()
-        conn = get_connection(tmp_db)
-        init_db(conn)
-        tracker_apps = get_all_applications(conn=conn)
-    except Exception as exc:
-        print(f"Warning: could not load tracker state: {exc}", file=sys.stderr)
-        tracker_apps = []
-
-    # Build the Excel workbook
     wb = openpyxl.Workbook()
-
-    # Remove the default "Sheet" so we only have our two sheets
     wb.remove(wb["Sheet"])
+    _write_applications_sheet(wb, applications)
+    _write_email_log_sheet(wb, email_rows, [])
 
-    _write_applications_sheet(wb, seeded_apps + [
-        {"company": a.get("company", ""), "role": a.get("role", ""), "status": a.get("status", "")}
-        for a in tracker_apps
-    ])
-
-    # For Email Log, we need processed messages + match results.
-    # Since we may not have run the full pipeline, let's at least seed with
-    # placeholder entries showing the schema. A full run would populate this
-    # from IMAP-fetched emails.
-
-    # Collect what we can from the store
-    processed_messages: list[dict[str, Any]] = []
-    match_results: list[dict[str, Any]] = []
-
-    # If there are messages in the DB, build some mock email log entries from
-    # the classifier/matcher schema to show what the full export looks like.
-    if tracker_apps:
-        for app in tracker_apps[:3]:  # first 3 applications
-            # Create a representative email entry
-            processed_messages.append(
-                {
-                    "gmail_message_id": f"seed-{app['application_id']}",
-                    "thread_id": f"thread-{app['application_id']}",
-                    "sender": f"{app['company'].lower()} recruiting <jobs@{app['company'].lower()}.de>",
-                    "subject": f"Update on your {app['role'].lower()} application",
-                    "classification": "ACKNOWLEDGEMENT",
-                    "event_type": "ACKNOWLEDGEMENT",
-                    "match_level": "sender_company",
-                    "evidence": f"seed email for {app['role']}",
-                    "received_at": datetime.now(),
-                    "language": "de",
-                }
-            )
-            match_results.append(
-                {
-                    "message_id": f"seed-{app['application_id']}",
-                    "application_id": app["application_id"],
-                    "match_level": "sender_company",
-                    "evidence": f"matched {app['role']} at {app['company']}",
-                }
-            )
-
-    _write_email_log_sheet(wb, processed_messages, match_results)
-
-    # Write the notice digest
     now = datetime.now().strftime("%Y-%m-%d %H:%M")
     digest_lines = [
         f"Gmail Tracker Export — {now}",
-        f"  • Applications tracked: {len(seeded_apps) + len(tracker_apps)}",
-        f"  • Email log entries: {len(processed_messages)}",
+        f"  • Applications tracked (real gmail.db): {len(applications)}",
+        f"  • Email log entries (real gmail.db): {len(email_rows)}",
+        "",
+        WAL_NOTE,
         "",
         "Next steps:",
         "  1. Generate a Gmail app password:",
@@ -252,13 +260,9 @@ def main() -> int:
     ]
     _write_notice(digest_lines)
 
-    # Save Excel
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     wb.save(XLSX_PATH)
     print(f"\nExcel written to {XLSX_PATH}")
-
-    if conn:
-        conn.close()
     return 0
 
 

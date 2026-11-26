@@ -72,7 +72,6 @@ from gmail_agent.store import (
     get_all_applications,
     get_latest_event_time,
     get_processing_status,
-    get_recent_failed_messages,
     save_application,
     save_application_event,
     save_classification,
@@ -285,27 +284,51 @@ def _process_normalized(
 
     current_status = _current_status(applications, match.application_id)
 
-    if tier == "auto" and state_machine.can_transition(current_status, target):
+    # An ambiguous same-company match is *never* auto-transitioned, even at
+    # auto confidence: the matcher could not prove which tracked role the
+    # email belongs to, so it goes straight to the human review queue.
+    auto_ok = (
+        not match.ambiguous
+        and tier == "auto"
+        and state_machine.can_transition(current_status, target)
+    )
+    if auto_ok:
         applied = state_machine.apply_transition(current_status, target)
-        if applied != current_status:
+        tracker_status = state_machine.to_tracker_status(applied)
+        if tracker_status.lower() != current_status.lower():
+            # Write the canonical tracker label (Applied/Evaluated/SKIP), not
+            # the uppercase internal name, so the DB stays in sync with
+            # templates/states.yml.
             save_application(
-                {"application_id": match.application_id, "status": applied}, conn=conn
+                {"application_id": match.application_id, "status": tracker_status},
+                conn=conn,
             )
-        _write_domain_event(message_id, match, classification, applied, current_status)
+        _write_domain_event(message_id, match, classification, applied, current_status, conn=conn)
         outcome.events_written += 1  # domain event
-        outcome.transitioned = applied != current_status
+        outcome.transitioned = tracker_status.lower() != current_status.lower()
         outcome.status = STATUS_PROCESSED
-        outcome.reason = f"auto transition {current_status} -> {applied}"
+        outcome.reason = f"auto transition {current_status} -> {tracker_status}"
     else:
-        # review tier, OR a confident event that cannot legally transition
-        # (e.g. OFFER after REJECTED). Queue for the human — never force.
+        # review tier, ambiguous match, OR a confident event that cannot
+        # legally transition (e.g. OFFER after REJECTED). Queue for the human
+        # — never force. REVIEW events are terminal in this engine: there is
+        # deliberately NO consumer that resolves them automatically. The 24
+        # queued cases need human sign-off; ``get_status()`` only *reports*
+        # the queue.
+        if match.ambiguous:
+            reason = "ambiguous_match"
+        elif tier == "review":
+            reason = "statement_tier"
+        else:
+            reason = "illegal_transition"
         _write_review_event(
             message_id,
             match,
             classification,
             target,
             current_status,
-            reason="statement_tier" if tier == "review" else "illegal_transition",
+            reason=reason,
+            conn=conn,
         )
         outcome.events_written += 1  # REVIEW event
         outcome.needs_review = True
@@ -546,34 +569,70 @@ def replay_since(
             conn.close()
 
 
+def _last_dead_letter_error(dead_letter_log: Path) -> str | None:
+    """Return the most recent real error reason from ``dead-letter.jsonl``.
+
+    The old implementation returned a bare Gmail message id, which told the
+    watchdog nothing about what went wrong. Dead-letter records carry
+    ``reason`` (and usually ``stage``); read the last well-formed one.
+    """
+    try:
+        lines = Path(dead_letter_log).read_text(encoding="utf-8").splitlines()
+    except (OSError, UnicodeError):
+        return None
+    for line in reversed(lines):
+        if not line.strip():
+            continue
+        try:
+            record = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if not isinstance(record, dict):
+            continue
+        reason = record.get("reason")
+        if reason:
+            return str(reason)
+        stage = record.get("stage")
+        if stage:
+            return f"dead-letter at stage {stage}"
+    return None
+
+
 def get_status(
     conn: sqlite3.Connection | None = None,
     *,
     service_started: datetime | None = None,
+    dead_letter_log: Path | None = None,
 ) -> dict[str, Any]:
     """Return the heartbeat/status dict for ``gmail status`` and the watchdog.
 
     Mirrors the bar's watchdog shape: last_successful_sync, last_gmail_event,
-    last_error, last_history_id, service_started, messages_processed /
-    messages_failed / needs_review.
+    last_error (a real reason from ``dead-letter.jsonl``), last_history_id,
+    service_started, messages_processed / messages_failed / needs_review.
+
+    ``review_queue`` is the number of REVIEW events awaiting human sign-off.
+    This function only *reports* that queue — it never resolves or
+    auto-transitions a queued case.
     """
     conn, owns = _open_conn(conn)
     try:
         state = load_sync_state(conn=conn)
         counts = count_messages_by_status(conn=conn)
         latest_event = get_latest_event_time(conn=conn)
-        recent_failed = get_recent_failed_messages(limit=1, conn=conn)
+        _, dead_letter_path = _log_paths(None, dead_letter_log)
+        review_count = count_events_by_type(REVIEW_EVENT_TYPE, conn=conn)
         return {
             "last_successful_sync": state.last_successful_sync.isoformat()
             if state and state.last_successful_sync
             else None,
             "last_gmail_event": latest_event.isoformat() if latest_event else None,
-            "last_error": (recent_failed[0].get("gmail_message_id") if recent_failed else None),
+            "last_error": _last_dead_letter_error(dead_letter_path),
             "last_history_id": state.last_history_id if state else "",
             "service_started": service_started.isoformat() if service_started else None,
             "messages_processed": int(counts.get(STATUS_PROCESSED, 0)),
             "messages_failed": int(counts.get(STATUS_FAILED, 0)),
-            "needs_review": count_events_by_type(REVIEW_EVENT_TYPE, conn=conn),
+            "needs_review": review_count,
+            "review_queue": review_count,
         }
     finally:
         if owns:
