@@ -22,6 +22,23 @@ Security issues in the following are in scope:
 - **Templates** (`templates/`) — XSS in generated HTML/PDF
 - **Configuration** — secrets exposure, unsafe defaults
 
+## Secret scanning in git hooks
+
+This machine uses `core.hooksPath=/home/sanket758/.git-hooks` (set in the
+user-level git config). Its `pre-commit` hook runs `secret-scan.py --staged`,
+which scans only **added lines in staged files** for API keys, tokens, private
+keys and credential assignments. A match exits non-zero and blocks the commit.
+The same rules are kept in `scripts/check_secrets.py`, which also supports
+`--pre-push`, `--range BASE HEAD` and `--files PATH...` for manual checks.
+
+Verified 2026-11-28: a staged fake GitHub token was blocked by both the repo
+checker and the global pre-commit hook. The documented escape hatch is
+`git commit --no-verify`; use it only for a confirmed false positive, after
+adding a narrow allowlist entry in the checker.
+
+This is a **machine-level** hook, not a tracked repo file. A fresh clone needs
+the same global `core.hooksPath` (or an equivalent hook) for the gate to apply.
+
 ## Out of Scope
 
 - Issues in third-party dependencies (report upstream)
