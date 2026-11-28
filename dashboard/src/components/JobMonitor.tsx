@@ -20,6 +20,18 @@ function resultLine(job: Job): string {
     const cvOnly = items.filter((item) => item.coverLetterMissing).length;
     return `${generated} generated${cvOnly ? ` · ${cvOnly} CV-only` : ''}${failed ? ` · ${failed} failed` : ''}`;
   }
+  if (job.type === 'scan') {
+    const count = result.newRoles;
+    return count === null || count === undefined
+      ? 'scan complete'
+      : `${count} new role${count === 1 ? '' : 's'}`;
+  }
+  if (job.type === 'workflow') {
+    const phase = String(result.phase || 'workflow');
+    const runId = String(result.runId || '');
+    const exit = result.exitCode === undefined ? '' : ` · exit ${result.exitCode}`;
+    return `${phase}${runId ? ` · ${runId}` : ''}${exit}`;
+  }
   return '';
 }
 

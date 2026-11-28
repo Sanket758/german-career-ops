@@ -14,7 +14,6 @@ import express from 'express';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { exec } from 'node:child_process';
 import yaml from 'js-yaml';
 import { DIR, FILE, PROJECT_ROOT, relativeToProject } from './lib/paths.mjs';
 import { buildPostings } from './lib/postings.mjs';
@@ -29,6 +28,8 @@ import { LOG_DIR, logEvent, newRequestId, normalizeError, readLogs, sendError } 
 import { JOBS_FILE, cancelJob, enqueueJob, getJob, listJobs } from './lib/jobs.mjs';
 import { LIVENESS_FILE, checkUrls, livenessSummary, readLiveness } from './lib/liveness.mjs';
 import { generatePackage } from './lib/packages.mjs';
+import { runWorkflow, validateWorkflowRequest } from './lib/workflow.mjs';
+import { runScanJob } from './lib/scan-job.mjs';
 import { readApplications, appendApplication, updateApplication } from '../../scripts/lib/tracker-store.mjs';
 import { CANONICAL_STATUSES, normalizeStatus } from '../../scripts/lib/tracker-rules.mjs';
 
@@ -760,8 +761,6 @@ app.put('/api/applications/:id', (req, res) => {
 
 // ── Scans ───────────────────────────────────────────────────────────────
 
-let scanRunning = false;
-
 app.get('/api/scans', (_req, res) => {
   const { meta } = current();
   const history = parseTsv(FILE.scanHistory);
@@ -779,33 +778,61 @@ app.get('/api/scans', (_req, res) => {
 });
 
 app.post('/api/scan', (req, res) => {
-  if (scanRunning) {
-    return sendError(req, res, 409, 'SCAN_ALREADY_RUNNING', 'A portal scan is already running.', {
-      hint: 'Wait for the current scan to finish; its output is in the API terminal and the next daily-scan file.',
+  const active = listJobs(50).some(
+    (job) => job.type === 'scan' && (job.status === 'queued' || job.status === 'running'),
+  );
+  if (active) {
+    return sendError(req, res, 409, 'SCAN_ALREADY_RUNNING', 'A portal scan is already queued or running.', {
+      hint: 'Follow the current job in the monitor; scans run one at a time.',
     });
   }
-  scanRunning = true;
-  const started = Date.now();
-  logEvent('info', 'scan.started', 'Portal scan started.', { requestId: req.requestId });
-  exec('node scripts/scan.mjs', { cwd: PROJECT_ROOT, timeout: 10 * 60 * 1000 }, (err, stdout, stderr) => {
-    scanRunning = false;
-    if (err) {
-      logEvent('error', 'scan.failed', 'Portal scan failed.', {
-        requestId: req.requestId,
-        durationMs: Date.now() - started,
-        hint: 'Read the scan stderr below, then run `npm run scan` in a terminal to reproduce.',
-        stderr: String(stderr || '').slice(-4000),
-        error: err.message,
-      });
-    } else {
-      logEvent('info', 'scan.finished', 'Portal scan finished.', {
-        requestId: req.requestId,
-        durationMs: Date.now() - started,
-        stdout: String(stdout || '').split('\n').filter(Boolean).slice(-5).join(' '),
+  const job = enqueueJob({
+    type: 'scan',
+    title: 'Portal scan',
+    payload: { total: 1, requestId: req.requestId },
+    run: (ctx) => runScanJob(ctx, req.requestId),
+  });
+  logEvent('info', 'scan.queued', 'Portal scan queued.', {
+    requestId: req.requestId,
+    jobId: job.id,
+  });
+  res.json({ status: 'started', message: 'Scan started. New roles will appear after it finishes.', job });
+});
+
+app.post('/api/workflow', (req, res) => {
+  try {
+    const request = validateWorkflowRequest(req.body);
+    const active = listJobs(50).some(
+      (job) => job.type === 'workflow' && (job.status === 'queued' || job.status === 'running'),
+    );
+    if (active) {
+      return sendError(req, res, 409, 'WORKFLOW_ALREADY_RUNNING', 'A workflow phase is already queued or running.', {
+        hint: 'Follow the current job in the monitor; phases run one at a time so they cannot interleave their writes.',
       });
     }
-  });
-  res.json({ status: 'started', message: 'Scan started. New roles will appear after it finishes.' });
+    const job = enqueueJob({
+      type: 'workflow',
+      title: `Workflow — ${request.phase}${request.runId ? ` (${request.runId})` : ''}`,
+      payload: {
+        total: 1,
+        requestId: req.requestId,
+        phase: request.phase,
+        runId: request.runId,
+        dryRun: request.dryRun,
+      },
+      run: (ctx) => runWorkflow(request, ctx),
+    });
+    logEvent('info', 'workflow.queued', `Workflow ${request.phase} queued.`, {
+      requestId: req.requestId,
+      jobId: job.id,
+      phase: request.phase,
+      runId: request.runId,
+      dryRun: request.dryRun,
+    });
+    res.json({ job, message: `Workflow ${request.phase} queued. Follow it in the job monitor.` });
+  } catch (err) {
+    sendError(req, res, 400, err.code || 'WORKFLOW_INVALID', err.message, { hint: err.hint });
+  }
 });
 
 // ── Jobs, logs and agent diagnostics ────────────────────────────────────

@@ -145,6 +145,18 @@ export function triggerScan(): Promise<{ status: string; message: string }> {
   return request('/api/scan', { method: 'POST' });
 }
 
+export function startWorkflow(input: {
+  phase: string;
+  runId: string;
+  dryRun: boolean;
+}): Promise<{ job: Job; message: string }> {
+  return request('/api/workflow', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+}
+
 export function bulkSetStatus(
   ids: string[],
   status: CanonicalStatus,

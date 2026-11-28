@@ -386,6 +386,10 @@ export default function App() {
           `Packages: ${result.generated ?? 0} generated${cvOnly ? ` · ${cvOnly} CV-only (no humanized draft)` : ''}${result.failed ? ` · ${result.failed} failed` : ''}`,
           result.failed || cvOnly ? 'info' : 'ok',
         );
+      } else if (job.type === 'workflow') {
+        flash(`Workflow ${String(result.phase || 'phase')} completed`, 'ok');
+      } else if (job.type === 'scan') {
+        flash(`Scan: ${result.newRoles ?? 0} new role${result.newRoles === 1 ? '' : 's'}`, 'ok');
       }
     },
     [load, flash],
@@ -710,7 +714,12 @@ export default function App() {
         ) : null}
 
         {view === 'scans' ? (
-          <ScansView meta={meta} postings={postings} onToast={flash} />
+          <ScansView
+            meta={meta}
+            postings={postings}
+            onToast={flash}
+            onJob={(id) => setJobId(id)}
+          />
         ) : null}
 
         {view === 'profile' ? (

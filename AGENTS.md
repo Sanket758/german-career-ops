@@ -248,10 +248,31 @@ npm run dashboard:build      # production bundle; then node dashboard/server/api
   structured JSONL logs live in `data/logs/`, secrets are redacted, and
   `GET /api/debug` / `/api/debug/bundle` are the agent-facing diagnosis path.
   Every API response carries `X-Request-Id`.
-- **Checks:** `npm --prefix dashboard run typecheck`, `test:api` (27 Node tests)
-  and `test:e2e` (10 Playwright tests).
+- **Workflow phases:** the Scans panel runs one `workflow-orchestrator.mjs`
+  phase at a time (`init`, `preflight`, `scan`, `triage`, `liveness`,
+  `readiness`, `status`, `finalize`) through `POST /api/workflow` as a tracked,
+  cancellable job. `record` and `pdf` are deliberately not exposed. Dry-run is
+  on by default and is fixed by `init`'s manifest; later phases inherit it.
+- **Checks:** `npm --prefix dashboard run typecheck`, `test:api` (35 Node tests)
+  and `test:e2e` (11 Playwright tests).
 - **Design:** `data-terminal` direction; Public Sans + JetBrains Mono; colour
   only on scores/status. See `dashboard/README.md`.
+
+## Visual QA — use `vqa` (2026-11-28)
+
+Use the `vqa` CLI (`~/.local/bin/vqa`) for every screenshot/image review. Do
+**not** use local vision models or vision QA subagents: they make the user's
+laptop too hot. `vqa` calls the Gemini REST API with `GEMINI_API_KEY`.
+
+```bash
+vqa --pretty <image> "<specific question>"     # human-readable JSON
+vqa <image> "<question>"                       # structured JSON (default)
+vqa <img1> <img2> "<comparison question>"      # multi-image
+```
+
+Capture screenshots with Playwright first, then pass the file path to `vqa`.
+Ask a specific question (layout, clipping, alignment, contrast, fidelity);
+don't ask it to "check everything".
 
 ## MCP Servers
 - startupjobs.de (German DeepTech startup jobs): configured in `.mcp.json`, `.cursor/mcp.json`, and `opencode.json` (endpoint `https://mcp.startupjobs.de/sse`). See `startupjobs.md` for tools and usage.
