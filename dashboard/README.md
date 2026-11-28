@@ -50,8 +50,9 @@ then by company + role similarity.
   generate packages in one pass; every destructive bulk action asks first.
 - **Applications** — every tracker row, grouped by sent / responding / closed.
   Quiet days are shown; rows past 30 days without a reply are flagged.
-- **Scans** — latest scan, provider coverage, scan history, and roles that only
-  have a deterministic pre-score.
+- **Scans** — latest scan, provider coverage, scan history, roles that only
+  have a deterministic pre-score, and a workflow panel for running orchestrator
+  phases.
 - **Profile** — the profile the scoring reads, and the folders the dashboard
   reads from.
 
@@ -113,6 +114,21 @@ untriaged posting never becomes a tracker row just because a PDF exists. A
 package job accepts up to 10 postings (`MAX_PACKAGES`) and renders cover letters
 sequentially to respect the one-Playwright-at-a-time rule.
 
+## Workflow phases
+
+The Scans panel can run one `workflow-orchestrator.mjs` phase at a time:
+`init`, `preflight`, `scan`, `triage`, `liveness`, `readiness`, `status` or
+`finalize`. `record` and `pdf` are intentionally not exposed — they need
+agent-written prose and produce application artefacts. The run ID must match
+`[A-Za-z0-9][A-Za-z0-9_-]{0,63}`; `init` may leave it blank to auto-generate one,
+every other phase requires it.
+
+Dry run is **on by default** and is set when `init` creates the run's manifest;
+later phases inherit that setting, so toggling it afterwards does not rewrite
+the manifest. A phase runs as a tracked job with live logs and can be cancelled
+(kill signal to the child process). Workflow jobs share the serial queue, so
+they never interleave their writes with other browser jobs.
+
 ## Local folders
 
 The browser cannot open a local folder, so the server does it with
@@ -128,6 +144,11 @@ not relevant, `u` marks no longer available, `o` opens the posting, `r` reveals
 the report, `/` focuses search, `Esc` closes the detail panel.
 
 ## Background jobs, logs and agent diagnostics
+
+Portal scans (`Run scan`) and workflow phases run in the same serial queue as
+browser work (`server/lib/jobs.mjs`), so they carry progress, logs, cancellation
+and a status that survives an API restart. `POST /api/scan` keeps its
+`{ status, message }` response and adds `job`.
 
 Browser work runs in one serial queue (`server/lib/jobs.mjs`). The UI polls
 `GET /api/jobs/:id`; the monitor shows progress, the last log lines, the exact
@@ -190,8 +211,8 @@ token is configured every `/api` route except `/api/health` requires it.
 
 ```bash
 npm --prefix dashboard run typecheck
-npm --prefix dashboard run test:api     # 25 parser, mutation, package, liveness and log tests
-npm --prefix dashboard run test:e2e     # 10 Playwright tests in a throwaway sandbox
+npm --prefix dashboard run test:api     # 35 parser, cache, mutation, package, workflow, liveness and log tests
+npm --prefix dashboard run test:e2e     # 11 Playwright tests in a throwaway sandbox
 ```
 
 Known limits: liveness needs network access and a signed-out browser context, so

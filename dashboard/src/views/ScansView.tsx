@@ -1,19 +1,35 @@
-import { useEffect, useState } from 'react';
-import { ExternalLink, RefreshCw } from 'lucide-react';
+import { useEffect, useState, type FormEvent } from 'react';
+import { ExternalLink, Play, RefreshCw } from 'lucide-react';
 import type { Meta, Posting, ScanResponse } from '../types';
-import { fetchScans, triggerScan } from '../lib/api';
+import { fetchScans, startWorkflow, triggerScan } from '../lib/api';
 import { shortAge } from '../lib/format';
 
 interface Props {
   meta: Meta;
   postings: Posting[];
   onToast: (message: string, tone?: 'info' | 'ok' | 'error') => void;
+  onJob: (id: string) => void;
 }
 
-export default function ScansView({ meta, postings, onToast }: Props) {
+const PHASES = [
+  { value: 'init', label: 'init — start a run' },
+  { value: 'preflight', label: 'preflight — check prerequisites' },
+  { value: 'scan', label: 'scan — collect new roles' },
+  { value: 'triage', label: 'triage — build the work order' },
+  { value: 'liveness', label: 'liveness — check posting URLs' },
+  { value: 'readiness', label: 'readiness — review the work order' },
+  { value: 'status', label: 'status — show run progress' },
+  { value: 'finalize', label: 'finalize — mark processed roles' },
+];
+
+export default function ScansView({ meta, postings, onToast, onJob }: Props) {
   const [data, setData] = useState<ScanResponse | null>(null);
   const [error, setError] = useState('');
   const [running, setRunning] = useState(false);
+  const [phase, setPhase] = useState('init');
+  const [runId, setRunId] = useState('');
+  const [dryRun, setDryRun] = useState(true);
+  const [startingWorkflow, setStartingWorkflow] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -45,6 +61,22 @@ export default function ScansView({ meta, postings, onToast }: Props) {
       setRunning(false);
     }
   };
+
+  const runWorkflow = async (event: FormEvent) => {
+    event.preventDefault();
+    setStartingWorkflow(true);
+    try {
+      const result = await startWorkflow({ phase, runId, dryRun });
+      onToast(result.message, 'ok');
+      onJob(result.job.id);
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : 'Workflow could not start', 'error');
+    } finally {
+      setStartingWorkflow(false);
+    }
+  };
+
+  const needsRunId = phase !== 'init';
 
   return (
     <>
@@ -107,6 +139,58 @@ export default function ScansView({ meta, postings, onToast }: Props) {
           ) : (
             <p className="drawer__empty">No daily scan yet. Run one to populate the queue.</p>
           )}
+        </section>
+
+        <section className="panel">
+          <div className="panel__head">
+            <h2>Workflow</h2>
+            <span>orchestrator phases</span>
+          </div>
+          <form className="wf-form" onSubmit={runWorkflow}>
+            <label className="wf-form__row" htmlFor="wf-phase">
+              <span>Phase</span>
+              <select
+                id="wf-phase"
+                className="select"
+                value={phase}
+                onChange={(event) => setPhase(event.target.value)}
+              >
+                {PHASES.map((item) => (
+                  <option key={item.value} value={item.value}>{item.label}</option>
+                ))}
+              </select>
+            </label>
+            <label className="wf-form__row" htmlFor="wf-run">
+              <span>Run ID</span>
+              <input
+                id="wf-run"
+                className="wf-form__input"
+                value={runId}
+                onChange={(event) => setRunId(event.target.value)}
+                placeholder={needsRunId ? 'required' : 'auto-generated'}
+                aria-required={needsRunId}
+              />
+            </label>
+            <label className="wf-form__check" htmlFor="wf-dry">
+              <input
+                id="wf-dry"
+                type="checkbox"
+                checked={dryRun}
+                onChange={(event) => setDryRun(event.target.checked)}
+              />
+              <span>
+                Dry run
+                <small>Set when a run starts; later phases keep the run's setting.</small>
+              </span>
+            </label>
+            <button
+              type="submit"
+              className="btn btn--sm"
+              disabled={startingWorkflow || (needsRunId && !runId.trim())}
+            >
+              <Play size={12} /> {startingWorkflow ? 'Queuing…' : 'Run phase'}
+            </button>
+          </form>
         </section>
 
         <section className="panel">

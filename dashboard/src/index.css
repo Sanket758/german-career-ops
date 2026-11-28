@@ -288,6 +288,35 @@ ul, ol { margin: 0; padding: 0; }
   cursor: pointer;
 }
 
+/* ── Workflow controls ─────────────────────────────────────────────── */
+
+.wf-form { display: grid; gap: 10px; }
+.wf-form__row {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.wf-form__row .select { width: 100%; }
+.wf-form__input {
+  width: 100%;
+  height: var(--control-height);
+  padding: 0 10px;
+  border: 1px solid var(--control);
+  border-radius: var(--radius-control);
+  background: var(--ground);
+  font-size: 12px;
+}
+.wf-form__input::placeholder { color: var(--faint); }
+.wf-form__input:focus { outline: 1px solid var(--accent); outline-offset: -1px; }
+.wf-form__check { display: flex; align-items: flex-start; gap: 8px; font-size: 12px; cursor: pointer; }
+.wf-form__check input { margin: 2px 0 0; accent-color: var(--accent); }
+.wf-form__check span { display: grid; gap: 2px; }
+.wf-form__check small { color: var(--muted); font-size: 11px; line-height: 1.4; }
+.wf-form .btn { justify-self: start; }
+
 /* ── Stat strip ────────────────────────────────────────────────────── */
 
 .stats {
