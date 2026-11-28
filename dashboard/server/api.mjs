@@ -1,68 +1,76 @@
 #!/usr/bin/env node
 /**
- * Career-Ops Germany Dashboard API Server.
+ * Career-Ops Dashboard API.
  *
- * Provides REST endpoints to read/write career-ops data files,
- * trigger Gmail sync, and run portal scans.
+ * Read endpoints are derived from the pipeline's own artefacts — evaluation
+ * reports, the applications tracker, daily scan results, JD archives and the
+ * output folder. Mutations only go through scripts/lib/tracker-store.mjs.
  *
- * Usage:
- *   node dashboard/server/api.mjs
- *
- * Endpoints:
- *   GET  /api/applications    — Read applications tracker
- *   GET  /api/burn-list       — Read burn list
- *   GET  /api/pipeline        — Read pipeline inbox
- *   GET  /api/session         — Read session state
- *   GET  /api/knowledge-base  — Read knowledge base
- *   GET  /api/profile         — Read profile config
- *   GET  /api/scan-history    — Read scan history
- *   GET  /api/reports         — List evaluation reports
- *   POST /api/gmail-sync      — Trigger Gmail sync
- *   POST /api/scan            — Trigger portal scan
- *   POST /api/applications    — Add a new application
- *   PUT  /api/applications/:id — Update application status
+ * Start with: node dashboard/server/api.mjs
+ * Dev:        npm --prefix dashboard run dev:all
  */
 
 import express from 'express';
-import fs from 'fs';
-import path from 'path';
-import { fileURLToPath } from 'url';
-import { exec } from 'child_process';
-import dns from 'node:dns';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { exec } from 'node:child_process';
+import yaml from 'js-yaml';
+import { DIR, FILE, PROJECT_ROOT, relativeToProject } from './lib/paths.mjs';
+import { buildPostings } from './lib/postings.mjs';
 import {
-  readApplications,
-  appendApplication,
-  updateApplication,
-} from '../../scripts/lib/tracker-store.mjs';
-import { normalizeStatus } from '../../scripts/lib/tracker-rules.mjs';
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const PROJECT_ROOT = path.resolve(__dirname, '..', '..');
-
-// Data file paths
-const DATA = {
-  applications: path.join(PROJECT_ROOT, 'data', 'applications.md'),
-  burnList: path.join(PROJECT_ROOT, 'data', 'burn-list.tsv'),
-  pipeline: path.join(PROJECT_ROOT, 'data', 'pipeline.md'),
-  session: path.join(PROJECT_ROOT, 'data', 'session-state.json'),
-  knowledgeBase: path.join(PROJECT_ROOT, 'data', 'knowledge-base.json'),
-  profile: path.join(PROJECT_ROOT, 'config', 'profile.yml'),
-  scanHistory: path.join(PROJECT_ROOT, 'data', 'scan-history.tsv'),
-  followUps: path.join(PROJECT_ROOT, 'data', 'follow-ups.md'),
-  vocabHistory: path.join(PROJECT_ROOT, 'data', 'vocab-history.tsv'),
-};
+  ownedOutputFile,
+  setPostingNotes,
+  setPostingStatus,
+  setPostingsStatus,
+} from './lib/mutations.mjs';
+import { reveal } from './lib/reveal.mjs';
+import { LOG_DIR, logEvent, newRequestId, normalizeError, readLogs, sendError } from './lib/log.mjs';
+import { JOBS_FILE, cancelJob, enqueueJob, getJob, listJobs } from './lib/jobs.mjs';
+import { LIVENESS_FILE, checkUrls, livenessSummary, readLiveness } from './lib/liveness.mjs';
+import { generatePackage } from './lib/packages.mjs';
+import { readApplications, appendApplication, updateApplication } from '../../scripts/lib/tracker-store.mjs';
+import { CANONICAL_STATUSES, normalizeStatus } from '../../scripts/lib/tracker-rules.mjs';
 
 const app = express();
 
-// ──────────────────────────────────────
-// Security: explicit CORS allowlist + optional bearer-token auth
-// ──────────────────────────────────────
+// ── Structured request logs + request ids ───────────────────────────────
+// Every API response carries X-Request-Id. The same id appears in the log
+// record and in error bodies, so an agent can move from a failed UI action to
+// the exact log line without guessing.
+app.use((req, res, next) => {
+  req.requestId = newRequestId();
+  res.setHeader('X-Request-Id', req.requestId);
+  if (!req.originalUrl.startsWith('/api')) return next();
+  const started = Date.now();
+  res.on('finish', () => {
+    const level =
+      res.statusCode >= 500
+        ? 'error'
+        : res.statusCode >= 400
+          ? 'warn'
+          : req.method === 'GET'
+            ? 'debug'
+            : 'info';
+    if (req.path === '/api/health' && res.statusCode === 200) return;
+    logEvent(level, 'http.request', `${req.method} ${req.originalUrl.split('?')[0]} → ${res.statusCode}`, {
+      requestId: req.requestId,
+      method: req.method,
+      path: req.originalUrl.split('?')[0],
+      status: res.statusCode,
+      durationMs: Date.now() - started,
+      origin: req.get('origin') || undefined,
+    });
+  });
+  next();
+});
+
+// ── CORS allowlist + optional bearer token ──────────────────────────────
+// Only the Vite dev server. Port 3001 belongs to unrelated local apps, so it
+// must never be a trusted origin for this API's reads or writes.
 const DEFAULT_ORIGINS = [
   'http://localhost:5173',
   'http://127.0.0.1:5173',
-  'http://localhost:3001',
-  'http://127.0.0.1:3001',
 ];
 const ALLOWED_ORIGINS = new Set(
   (process.env.DASHBOARD_ALLOWED_ORIGINS || DEFAULT_ORIGINS.join(','))
@@ -71,25 +79,30 @@ const ALLOWED_ORIGINS = new Set(
     .filter(Boolean),
 );
 
-/**
- * Auth is opt-in: set DASHBOARD_API_TOKEN, or write the token as the only
- * line of <project>/.dashboard-token (override with DASHBOARD_TOKEN_FILE).
- * When configured, every /api route except /api/health requires it, including
- * mutations and sensitive GETs. The server binds to 127.0.0.1 by default.
- */
 function loadAuthToken() {
   const fromEnv = process.env.DASHBOARD_API_TOKEN?.trim();
   if (fromEnv) return fromEnv;
-  const tokenFile = process.env.DASHBOARD_TOKEN_FILE
-    || path.join(PROJECT_ROOT, '.dashboard-token');
+  const tokenFile = process.env.DASHBOARD_TOKEN_FILE || path.join(PROJECT_ROOT, '.dashboard-token');
   try {
-    const value = fs.readFileSync(tokenFile, 'utf8').trim();
-    return value || null;
+    return fs.readFileSync(tokenFile, 'utf8').trim() || null;
   } catch {
     return null;
   }
 }
 const AUTH_TOKEN = loadAuthToken();
+
+function safeEqual(a, b) {
+  const left = Buffer.from(String(a));
+  const right = Buffer.from(String(b));
+  return left.length === right.length && crypto.timingSafeEqual(left, right);
+}
+
+app.use((_req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  res.setHeader('X-Frame-Options', 'DENY');
+  next();
+});
 
 app.use((req, res, next) => {
   const origin = req.headers.origin;
@@ -102,7 +115,32 @@ app.use((req, res, next) => {
   if (req.method === 'OPTIONS') return res.sendStatus(204);
   next();
 });
-app.use(express.json());
+
+// CSRF guard: CORS stops a foreign page reading our responses, but it does not
+// stop it firing a request at this API (a no-cors POST still runs the route).
+// A write is therefore accepted only when it carries an allowlisted Origin or
+// no browser provenance at all (curl, the CLI, the test runner).
+const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+app.use('/api', (req, res, next) => {
+  if (SAFE_METHODS.has(req.method)) return next();
+  const origin = req.get('origin');
+  if (origin && !ALLOWED_ORIGINS.has(origin)) {
+    return sendError(req, res, 403, 'CROSS_ORIGIN_BLOCKED', 'Cross-origin write blocked.', {
+      hint: 'This API only accepts writes from its own page or a trusted origin in DASHBOARD_ALLOWED_ORIGINS.',
+    });
+  }
+  // A browser that sends Origin is already judged by the allowlist above; the
+  // Sec-Fetch-Site check covers the rare write that arrives without one.
+  const site = req.get('sec-fetch-site');
+  if (!origin && site && site !== 'same-origin' && site !== 'none') {
+    return sendError(req, res, 403, 'CROSS_SITE_WRITE_BLOCKED', 'Cross-site write blocked.', {
+      hint: 'Open the dashboard from its own URL; a script on another site cannot change tracker data.',
+    });
+  }
+  next();
+});
+
+app.use(express.json({ limit: '1mb' }));
 
 app.use('/api', (req, res, next) => {
   if (req.path === '/health') return next();
@@ -110,14 +148,13 @@ app.use('/api', (req, res, next) => {
   const authorization = String(req.get('authorization') || '');
   const bearer = authorization.startsWith('Bearer ') ? authorization.slice(7).trim() : '';
   const supplied = bearer || String(req.get('x-dashboard-token') || '');
-  if (supplied !== AUTH_TOKEN) {
+  if (!safeEqual(supplied, AUTH_TOKEN)) {
     return res.status(401).json({ error: 'Unauthorized — dashboard API token required' });
   }
   next();
 });
 
-// Artifacts are NO LONGER blanket-mounted: output/ and reports/ are served
-// only through the authenticated endpoints below (approved basenames only).
+/** Serve a single approved file by basename (no traversal). */
 function serveArtifact(req, res, directory) {
   const requested = String(req.params.name || '');
   const name = path.basename(requested);
@@ -125,587 +162,835 @@ function serveArtifact(req, res, directory) {
     return res.status(400).json({ error: 'Invalid filename' });
   }
   const fullPath = path.join(directory, name);
-  let stat;
   try {
-    stat = fs.statSync(fullPath);
+    if (!fs.statSync(fullPath).isFile()) throw new Error('not a file');
   } catch {
     return res.status(404).json({ error: 'File not found' });
   }
-  if (!stat.isFile()) return res.status(404).json({ error: 'File not found' });
   return res.sendFile(fullPath);
 }
 
-/**
- * Parse burn-list.tsv into structured data.
- * @returns {Array<object>} Burn list entries.
- */
-function parseBurnList() {
-  if (!fs.existsSync(DATA.burnList)) return [];
-
-  const content = fs.readFileSync(DATA.burnList, 'utf8');
-  const lines = content.split('\n').filter(l => l.trim());
-
-  if (lines.length <= 1) return []; // Header only
-
-  const headers = lines[0].split('\t');
-  return lines.slice(1).filter(l => l.trim()).map(line => {
-    const parts = line.split('\t');
-    const entry = {};
-    headers.forEach((h, i) => {
-      entry[h.trim()] = (parts[i] || '').trim();
-    });
-    return entry;
-  });
-}
-
-/**
- * Parse pipeline.md for pending URLs.
- * @returns {Array<string>} Pending URLs.
- */
-function parsePipeline() {
-  if (!fs.existsSync(DATA.pipeline)) return [];
-
-  const content = fs.readFileSync(DATA.pipeline, 'utf8');
-  const urls = [];
-  let inPending = false;
-
-  for (const line of content.split('\n')) {
-    if (line.includes('## Pending')) {
-      inPending = true;
-      continue;
-    }
-    if (inPending && line.startsWith('##')) {
-      break;
-    }
-    if (inPending) {
-      const trimmed = line.trim();
-      if (trimmed.startsWith('http') || trimmed.startsWith('- http')) {
-        urls.push(trimmed.replace(/^-\s*/, ''));
-      }
-    }
-  }
-
-  return urls;
-}
-
-/**
- * Parse a simple YAML file into key-value pairs.
- * @param {string} content - YAML content.
- * @returns {object} Parsed config.
- */
-function parseYaml(content) {
-  const result = {};
-  const lines = content.split('\n');
-  let section = null;
-  let subsection = null;
-
-  for (const line of lines) {
-    if (line.trim().startsWith('#') || !line.trim()) continue;
-
-    const indent = line.length - line.trimStart().length;
-    const trimmed = line.trim();
-
-    if (indent === 0 && trimmed.includes(':')) {
-      const [key, ...rest] = trimmed.split(':');
-      const val = rest.join(':').trim();
-      section = key.trim();
-      subsection = null;
-      result[section] = val && !val.startsWith('#') ? val.replace(/^["']|["']$/g, '') : {};
-    } else if (indent === 2 && trimmed.includes(':') && section) {
-      const [key, ...rest] = trimmed.split(':');
-      const val = rest.join(':').trim();
-      const k = key.trim();
-      if (typeof result[section] !== 'object') result[section] = {};
-      if (val && !val.startsWith('#')) {
-        result[section][k] = val.replace(/^["']|["']$/g, '');
-      } else {
-        result[section][k] = [];
-        subsection = k;
-      }
-    } else if (indent >= 4 && trimmed.startsWith('- ') && section && subsection) {
-      const item = trimmed.slice(2).trim();
-      if (Array.isArray(result[section]?.[subsection])) {
-        result[section][subsection].push(item);
-      }
-    }
-  }
-  return result;
-}
-
-/**
- * List evaluation reports from reports/ directory.
- * @returns {Array<object>} Report metadata.
- */
-function listReports() {
-  const reportsDir = path.join(PROJECT_ROOT, 'reports');
-  if (!fs.existsSync(reportsDir)) return [];
-
-  return fs.readdirSync(reportsDir)
-    .filter(f => f.endsWith('.md'))
-    .map(f => {
-      const fullPath = path.join(reportsDir, f);
-      // Skip broken symlinks
-      let stat;
-      try {
-        stat = fs.statSync(fullPath);
-      } catch {
-        return null;
-      }
-      if (!stat) return null;
-      return {
-        filename: f,
-        modified: stat.mtime.toISOString(),
-        size: stat.size,
-      };
-    })
-    .filter(Boolean)
-    .sort((a, b) => b.modified.localeCompare(a.modified));
-}
-
-// ──────────────────────────────────────
-// API Routes
-// ──────────────────────────────────────
-
-app.get('/api/applications', (_req, res) => {
-  res.json({ applications: readApplications(DATA.applications) });
-});
-
-app.get('/api/burn-list', (_req, res) => {
-  res.json({ entries: parseBurnList() });
-});
-
-app.get('/api/pipeline', (_req, res) => {
-  res.json({ urls: parsePipeline() });
-});
-
-/** Read a JSON file without letting a malformed body crash the server. */
-function readJsonSafe(file) {
+function readTextSafe(file) {
   try {
-    return { ok: true, value: JSON.parse(fs.readFileSync(file, 'utf8')) };
-  } catch (err) {
-    return { ok: false, error: `Malformed JSON in ${path.basename(file)}: ${err.message}` };
+    return fs.readFileSync(file, 'utf8');
+  } catch {
+    return null;
   }
 }
 
-app.get('/api/session', (_req, res) => {
-  if (!fs.existsSync(DATA.session)) {
-    return res.json({ initialized: false });
-  }
-  const parsed = readJsonSafe(DATA.session);
-  if (!parsed.ok) return res.status(500).json({ error: parsed.error });
-  res.json(parsed.value);
-});
-
-app.get('/api/knowledge-base', (_req, res) => {
-  if (!fs.existsSync(DATA.knowledgeBase)) {
-    return res.status(404).json({ error: 'Knowledge base not found' });
-  }
-  const parsed = readJsonSafe(DATA.knowledgeBase);
-  if (!parsed.ok) return res.status(500).json({ error: parsed.error });
-  res.json(parsed.value);
-});
-
-app.get('/api/profile', (_req, res) => {
-  if (!fs.existsSync(DATA.profile)) {
-    return res.status(404).json({ error: 'Profile not found' });
-  }
-  const content = fs.readFileSync(DATA.profile, 'utf8');
-  res.json(parseYaml(content));
-});
-
-app.get('/api/scan-history', (_req, res) => {
-  if (!fs.existsSync(DATA.scanHistory)) {
-    return res.json({ entries: [] });
-  }
-  const content = fs.readFileSync(DATA.scanHistory, 'utf8');
-  const lines = content.split('\n').filter(l => l.trim());
-  if (lines.length <= 1) return res.json({ entries: [] });
-
-  const headers = lines[0].split('\t');
-  const entries = lines.slice(1).map(line => {
-    const parts = line.split('\t');
-    const entry = {};
-    headers.forEach((h, i) => { entry[h.trim()] = (parts[i] || '').trim(); });
-    return entry;
+function parseTsv(file) {
+  const text = readTextSafe(file);
+  if (!text) return [];
+  const lines = text.split('\n').filter((line) => line.trim());
+  if (lines.length <= 1) return [];
+  const headers = lines[0].split('\t').map((h) => h.trim());
+  return lines.slice(1).map((line) => {
+    const cells = line.split('\t');
+    return Object.fromEntries(headers.map((header, i) => [header, (cells[i] || '').trim()]));
   });
-  res.json({ entries });
-});
+}
 
-app.get('/api/reports', (_req, res) => {
-  res.json({ reports: listReports() });
-});
+function current() {
+  return buildPostings();
+}
 
-// Aggregate stats endpoint for dashboard
-app.get('/api/stats', (_req, res) => {
-  const apps = readApplications(DATA.applications);
-  const burnList = parseBurnList();
-  const pipeline = parsePipeline();
-  const reports = listReports();
+// ── Job helpers ─────────────────────────────────────────────────────────
 
-  const statusCounts = {};
-  for (const app of apps) {
-    const s = app.status || 'Unknown';
-    statusCounts[s] = (statusCounts[s] || 0) + 1;
+const MAX_BULK_IDS = 50;
+const MAX_LIVENESS_URLS = 40;
+const MAX_PACKAGES = 10;
+
+function parseIds(body) {
+  const raw = Array.isArray(body?.ids) ? body.ids : [];
+  const ids = [...new Set(raw.map((id) => String(id || '').trim()).filter(Boolean))];
+  if (!ids.length) {
+    const err = new Error('No posting ids were supplied.');
+    err.code = 'NO_IDS';
+    err.hint = 'Send {"ids":["r001", ...]} or use a single-posting route.';
+    throw err;
   }
+  if (ids.length > MAX_BULK_IDS) {
+    const err = new Error(`Too many postings in one request (${ids.length}); the limit is ${MAX_BULK_IDS}.`);
+    err.code = 'TOO_MANY_IDS';
+    err.hint = `Split the selection into batches of ${MAX_BULK_IDS} or fewer.`;
+    throw err;
+  }
+  return ids;
+}
 
-  res.json({
-    total_applications: apps.length,
-    status_breakdown: statusCounts,
-    burn_list_count: burnList.length,
-    pipeline_count: pipeline.length,
-    reports_count: reports.length,
-    last_updated: new Date().toISOString(),
+function resolvePostings(ids) {
+  const { postings, meta } = current();
+  const wanted = new Set(ids);
+  const selected = postings.filter((posting) => wanted.has(posting.id));
+  const found = new Set(selected.map((posting) => posting.id));
+  return { postings: selected, missing: ids.filter((id) => !found.has(id)), meta };
+}
+
+function summarizePosting(posting) {
+  return {
+    id: posting.id,
+    company: posting.company,
+    role: posting.role,
+    url: posting.url || '',
+  };
+}
+
+function enqueueLiveness(postings, requestId) {
+  const urls = [...new Set(postings.map((posting) => posting.url).filter(Boolean))];
+  if (!urls.length) {
+    const err = new Error('None of the selected postings has a URL to check.');
+    err.code = 'NO_URLS';
+    err.hint = 'Add the posting URL to the report frontmatter or tracker row, then retry.';
+    throw err;
+  }
+  if (urls.length > MAX_LIVENESS_URLS) {
+    const err = new Error(`Liveness checks are limited to ${MAX_LIVENESS_URLS} URLs per job (${urls.length} selected).`);
+    err.code = 'TOO_MANY_URLS';
+    err.hint = `Select ${MAX_LIVENESS_URLS} or fewer postings. Running every URL at once is slow and makes false negatives harder to review.`;
+    throw err;
+  }
+  const skipped = postings.length - urls.length;
+  const job = enqueueJob({
+    type: 'liveness',
+    title: `Liveness check — ${urls.length} posting${urls.length === 1 ? '' : 's'}`,
+    payload: { total: urls.length, requestId, postings: postings.map(summarizePosting) },
+    run: (ctx) => checkUrls(urls, ctx),
   });
-});
+  return { job, skipped, urls: urls.length };
+}
 
-// POST: Add new application
-app.post('/api/applications', (req, res) => {
-  const { company, role, date, score, status, notes, job_url } = req.body || {};
-  if (!company || !role) {
-    return res.status(400).json({ error: 'Company and role required' });
+function enqueuePackages(postings, requestId) {
+  if (postings.length > MAX_PACKAGES) {
+    const err = new Error(`Package generation is limited to ${MAX_PACKAGES} postings per job (${postings.length} selected).`);
+    err.code = 'TOO_MANY_PACKAGES';
+    err.hint = `Select ${MAX_PACKAGES} or fewer; each package launches the CV and cover-letter renderers sequentially.`;
+    throw err;
+  }
+  const job = enqueueJob({
+    type: 'package',
+    title: `Generate packages — ${postings.length} posting${postings.length === 1 ? '' : 's'}`,
+    payload: { total: postings.length, requestId, postings: postings.map(summarizePosting) },
+    run: async (ctx) => {
+      const results = [];
+      for (let index = 0; index < postings.length; index += 1) {
+        if (ctx.cancelled) break;
+        const posting = postings[index];
+        ctx.progress(index, postings.length, `Packaging ${posting.company}`);
+        try {
+          const result = await generatePackage(posting, ctx);
+          results.push({ ok: true, ...result });
+        } catch (err) {
+          const error = normalizeError(err, { code: 'PACKAGE_FAILED' });
+          ctx.log('error', `${posting.company} — ${posting.role}: ${error.message}`, {
+            code: error.code,
+            hint: error.hint,
+            details: error.details,
+          });
+          results.push({
+            ok: false,
+            id: posting.id,
+            company: posting.company,
+            role: posting.role,
+            error,
+          });
+        }
+        ctx.progress(index + 1, postings.length, `Packaged ${index + 1} of ${postings.length}`);
+      }
+      const generated = results.filter((row) => row.ok).length;
+      const failed = results.filter((row) => !row.ok).length;
+      if (generated === 0 && failed > 0) {
+        const err = new Error(`All ${failed} package generation attempts failed.`);
+        err.code = 'PACKAGES_FAILED';
+        err.hint = 'Read the item errors in details.results. Fix the named gate, then retry one posting first.';
+        err.details = { results };
+        throw err;
+      }
+      return { requested: postings.length, generated, failed, results };
+    },
+  });
+  return { job };
+}
+
+async function buildDebug(req) {
+  let postings = [];
+  let meta = null;
+  let buildError = null;
+  try {
+    ({ postings, meta } = current());
+  } catch (err) {
+    buildError = normalizeError(err, { code: 'POSTINGS_BUILD_FAILED' });
   }
 
-  const apps = readApplications(DATA.applications);
-  const maxId = apps.reduce((max, a) => Math.max(max, parseInt(a.id, 10) || 0), 0);
-  const newId = maxId + 1;
-  const row = {
-    id: newId,
-    date: date || new Date().toISOString().slice(0, 10),
-    company,
-    role,
-    score: score || 'N/A',
-    // Canonicalise on write — a hand-edited alias must not poison the table.
-    status: normalizeStatus(status || 'Evaluated'),
-    pdf: '❌',
-    report: 'N/A',
-    notes: notes || '',
-    // Persisted as its own unwrapped column; never folded into notes.
-    job_url: typeof job_url === 'string' ? job_url : '',
+  const stat = (file) => {
+    try {
+      const value = fs.statSync(file);
+      return { exists: true, size: value.size, modified: value.mtime.toISOString() };
+    } catch {
+      return { exists: false };
+    }
   };
 
+  const files = {
+    tracker: { path: relativeToProject(FILE.applications), ...stat(FILE.applications) },
+    profile: { path: relativeToProject(FILE.profile), ...stat(FILE.profile) },
+    reports: { path: relativeToProject(DIR.reports), ...stat(DIR.reports) },
+    output: { path: relativeToProject(DIR.output), ...stat(DIR.output) },
+    jobDescriptions: { path: relativeToProject(DIR.jobDescriptions), ...stat(DIR.jobDescriptions) },
+    dailyScans: { path: relativeToProject(DIR.dailyScans), ...stat(DIR.dailyScans) },
+  };
+
+  const hints = [];
+  if (!files.tracker.exists) hints.push('data/applications.md is missing. Run `npm run doctor` before triaging.');
+  if (!files.profile.exists) hints.push('config/profile.yml is missing. Copy config/profile.example.yml and fill it in.');
+  if (!files.reports.exists) hints.push('reports/ is missing, so the queue will be empty. Run an evaluation first.');
+  if (!files.output.exists) hints.push('output/ is missing. Package generation will create it.');
+  if (buildError) hints.push('Building postings failed. The error is in this response; read `buildError.hint`.');
+  if (!postings.length && !buildError) hints.push('No postings were built. Check reports/ and data/daily-scans/.');
+
+  return {
+    ok: !buildError,
+    requestId: req?.requestId || null,
+    generatedAt: new Date().toISOString(),
+    app: {
+      name: 'career-ops-dashboard',
+      version: '0.2.0',
+      node: process.version,
+      uptimeSec: Math.round(process.uptime()),
+      port: Number(process.env.API_PORT || 3100),
+      auth: AUTH_TOKEN ? 'token required' : 'local only, no token',
+      trackerOverride: Boolean(process.env.DASHBOARD_TRACKER_FILE),
+    },
+    paths: {
+      projectRoot: PROJECT_ROOT,
+      tracker: FILE.applications,
+      jobsFile: JOBS_FILE,
+      logsDir: LOG_DIR,
+      livenessFile: LIVENESS_FILE,
+    },
+    files,
+    counts: meta?.counts || null,
+    latestScan: meta?.latestScan || null,
+    liveness: livenessSummary(readLiveness()),
+    jobs: listJobs(10),
+    logs: readLogs({ limit: 50 }),
+    hints,
+    buildError,
+    features: { bulkTriage: true, livenessJobs: true, packageJobs: true, structuredLogs: true },
+  };
+}
+
+async function buildDebugBundle(req) {
+  const debug = await buildDebug(req);
+  const lines = [
+    '# Career-Ops dashboard debug bundle',
+    '',
+    `Generated: ${debug.generatedAt}`,
+    `Request id: ${debug.requestId || 'n/a'}`,
+    '',
+    '## Instructions for the agent',
+    'Read this bundle top to bottom. Identify the failing request id or job id, quote the',
+    'exact error code and hint, then inspect the named file. Do not guess at data that is',
+    'not present here; ask for one additional log slice if needed.',
+    '',
+    '## Environment',
+    '```json',
+    JSON.stringify(debug.app, null, 2),
+    '```',
+    '',
+    '## Data files',
+    '```json',
+    JSON.stringify(debug.files, null, 2),
+    '```',
+    '',
+    '## Hints',
+    ...(debug.hints.length ? debug.hints.map((hint) => `- ${hint}`) : ['- None.']),
+    '',
+    '## Recent jobs',
+    '```json',
+    JSON.stringify(debug.jobs, null, 2),
+    '```',
+    '',
+    '## Recent logs (newest first, JSONL)',
+    '```json',
+    ...debug.logs.map((record) => JSON.stringify(record)),
+    '```',
+    '',
+    debug.buildError ? `## Build error\n\`\`\`json\n${JSON.stringify(debug.buildError, null, 2)}\n\`\`\`` : '',
+  ];
+  return `${lines.join('\n')}\n`;
+}
+
+// ── Postings ────────────────────────────────────────────────────────────
+
+app.get('/api/postings', (_req, res) => {
   try {
-    appendApplication(DATA.applications, row);
+    const { postings, meta } = current();
+    res.json({ postings, meta });
   } catch (err) {
-    return res.status(500).json({ error: `Failed to write tracker: ${err.message}` });
+    res.status(500).json({ error: `Could not build postings: ${err.message}` });
   }
-  res.json({ success: true, id: newId });
 });
 
-// PUT: Update application status / notes / job_url
-app.put('/api/applications/:id', (req, res) => {
-  const { id } = req.params;
-  const { status, notes, job_url } = req.body || {};
+app.get('/api/postings/:id', (req, res) => {
+  const { postings, meta } = current();
+  const posting = postings.find((item) => item.id === req.params.id);
+  if (!posting) return res.status(404).json({ error: 'Posting not found' });
+  res.json({ posting, meta });
+});
 
-  if (!fs.existsSync(DATA.applications)) {
-    return res.status(404).json({ error: 'Tracker not found' });
+app.get('/api/postings/:id/document', (req, res) => {
+  const { postings } = current();
+  const posting = postings.find((item) => item.id === req.params.id);
+  if (!posting) return res.status(404).json({ error: 'Posting not found' });
+
+  const type = req.query.type === 'jd' ? 'jd' : 'report';
+  const relative = type === 'jd' ? posting.jdPath : posting.reportPath;
+  if (!relative) return res.status(404).json({ error: `No ${type} file for this posting` });
+
+  const absolute = path.resolve(PROJECT_ROOT, relative);
+  const allowedRoot = type === 'jd' ? DIR.jobDescriptions : DIR.reports;
+  if (!absolute.startsWith(allowedRoot + path.sep)) {
+    return res.status(400).json({ error: 'Invalid document path' });
+  }
+  const markdown = readTextSafe(absolute);
+  if (markdown === null) return res.status(404).json({ error: 'Document not found' });
+  res.json({ type, path: relative, markdown });
+});
+
+app.post('/api/postings/bulk/status', (req, res) => {
+  try {
+    const ids = parseIds(req.body);
+    const { status, reason } = req.body || {};
+    if (!status) {
+      return sendError(req, res, 400, 'STATUS_REQUIRED', 'status is required for a bulk update.', {
+        hint: 'Send a canonical status: Applied, Responded, Interview, Offer, Rejected, Discarded, SKIP or Evaluated.',
+      });
+    }
+    const { postings, missing } = resolvePostings(ids);
+    if (!postings.length) {
+      return sendError(req, res, 404, 'POSTINGS_NOT_FOUND', 'None of the selected posting ids exist.', {
+        hint: 'Refresh the queue; the ids may be stale after a rescan.',
+        details: { missing },
+      });
+    }
+    const result = setPostingsStatus(postings, String(status), {
+      reason: typeof reason === 'string' ? reason : '',
+    });
+    const refreshed = current();
+    logEvent('info', 'triage.bulk', `Bulk ${status}: ${result.updated} updated, ${result.failed} failed.`, {
+      requestId: req.requestId,
+      status,
+      updated: result.updated,
+      failed: result.failed,
+      missing,
+    });
+    res.json({
+      success: result.failed === 0,
+      ...result,
+      missing,
+      postings: refreshed.postings.filter((posting) => ids.includes(posting.id)),
+      meta: refreshed.meta,
+    });
+  } catch (err) {
+    const normalized = normalizeError(err, { code: 'BULK_STATUS_FAILED' });
+    const canonicalHint = normalized.message.includes('canonical')
+      ? `Use one of: ${CANONICAL_STATUSES.join(', ')}.`
+      : normalized.hint;
+    sendError(
+      req,
+      res,
+      normalized.code === 'TOO_MANY_IDS' || normalized.code === 'INVALID_STATUS' ? 400 : 422,
+      normalized.code,
+      normalized.message,
+      { hint: canonicalHint, details: normalized.details },
+    );
+  }
+});
+
+app.post('/api/postings/:id/status', (req, res) => {
+  const { status, reason, notes } = req.body || {};
+  if (!status) {
+    return sendError(req, res, 400, 'STATUS_REQUIRED', 'status is required.', {
+      hint: 'Send a canonical tracker status.',
+    });
+  }
+  const { postings } = current();
+  const posting = postings.find((item) => item.id === req.params.id);
+  if (!posting) {
+    return sendError(req, res, 404, 'POSTING_NOT_FOUND', 'Posting not found.', {
+      hint: 'Refresh the queue; the posting id may be stale.',
+    });
   }
 
+  try {
+    const result = setPostingStatus(posting, String(status), {
+      reason: typeof reason === 'string' ? reason : '',
+      notes: typeof notes === 'string' ? notes : undefined,
+    });
+    const refreshed = current();
+    logEvent('info', 'triage.status', `${posting.company} → ${status}`, {
+      requestId: req.requestId,
+      postingId: posting.id,
+      trackerId: result.id,
+      status,
+      created: result.created,
+    });
+    res.json({
+      success: true,
+      trackerId: result.id,
+      created: result.created,
+      posting: refreshed.postings.find((item) => item.id === posting.id) || posting,
+      meta: refreshed.meta,
+    });
+  } catch (err) {
+    const normalized = normalizeError(err, { code: 'STATUS_WRITE_FAILED' });
+    sendError(
+      req,
+      res,
+      422,
+      normalized.code,
+      normalized.message,
+      {
+        hint:
+          normalized.code === 'INVALID_STATUS'
+            ? `Use one of: ${CANONICAL_STATUSES.join(', ')}.`
+            : 'The tracker write was rejected. Check that no other process holds the tracker lock, then retry.',
+        details: normalized.details,
+      },
+    );
+  }
+});
+
+app.post('/api/postings/:id/notes', (req, res) => {
+  const notes = typeof req.body?.notes === 'string' ? req.body.notes : '';
+  const { postings } = current();
+  const posting = postings.find((item) => item.id === req.params.id);
+  if (!posting) {
+    return sendError(req, res, 404, 'POSTING_NOT_FOUND', 'Posting not found.', {
+      hint: 'Refresh the queue; the posting id may be stale.',
+    });
+  }
+  try {
+    const result = setPostingNotes(posting, notes);
+    logEvent('info', 'triage.notes', `Notes updated for ${posting.company}.`, {
+      requestId: req.requestId,
+      postingId: posting.id,
+      trackerId: result.id,
+      length: notes.length,
+      created: result.created,
+    });
+    res.json({ success: true, trackerId: result.id, created: result.created });
+  } catch (err) {
+    const normalized = normalizeError(err, { code: 'NOTES_WRITE_FAILED' });
+    sendError(req, res, 422, normalized.code, normalized.message, {
+      hint: 'The tracker write was rejected. Check the file lock and retry.',
+      details: normalized.details,
+    });
+  }
+});
+
+app.post('/api/postings/:id/reveal', async (req, res) => {
+  const { postings } = current();
+  const posting = postings.find((item) => item.id === req.params.id);
+  if (!posting) return res.status(404).json({ error: 'Posting not found' });
+
+  const target = String(req.body?.target || 'report');
+  let absolute;
+  if (target === 'output') absolute = DIR.output;
+  else if (target === 'jd') absolute = posting.jdPath ? path.resolve(PROJECT_ROOT, posting.jdPath) : '';
+  else if (target === 'file') absolute = ownedOutputFile(posting, req.body?.filename);
+  else absolute = posting.reportPath ? path.resolve(PROJECT_ROOT, posting.reportPath) : '';
+
+  if (!absolute) return res.status(404).json({ error: `Nothing to open for target "${target}"` });
+  const result = await reveal(absolute);
+  logEvent(result.ok ? 'info' : 'warn', 'posting.reveal', result.message, {
+    requestId: req.requestId,
+    postingId: posting.id,
+    target,
+    path: result.path,
+  });
+  res.json(result);
+});
+
+app.post('/api/postings/:id/liveness', (req, res) => {
+  const { postings } = current();
+  const posting = postings.find((item) => item.id === req.params.id);
+  if (!posting) {
+    return sendError(req, res, 404, 'POSTING_NOT_FOUND', 'Posting not found.', {
+      hint: 'Refresh the queue and retry.',
+    });
+  }
+  try {
+    if (!posting.url) {
+      return sendError(req, res, 400, 'NO_URL', 'This posting has no URL to check.', {
+        hint: 'Add the posting URL to the report frontmatter or tracker row, then retry.',
+      });
+    }
+    const { job } = enqueueLiveness([posting], req.requestId);
+    logEvent('info', 'liveness.queued', `Liveness queued for ${posting.company}.`, {
+      requestId: req.requestId,
+      jobId: job.id,
+      postingId: posting.id,
+    });
+    res.status(202).json({ job, message: 'Liveness check started.' });
+  } catch (err) {
+    const normalized = normalizeError(err, { code: 'LIVENESS_START_FAILED' });
+    sendError(req, res, 400, normalized.code, normalized.message, {
+      hint: normalized.hint,
+      details: normalized.details,
+    });
+  }
+});
+
+app.post('/api/postings/:id/package', (req, res) => {
+  const { postings } = current();
+  const posting = postings.find((item) => item.id === req.params.id);
+  if (!posting) {
+    return sendError(req, res, 404, 'POSTING_NOT_FOUND', 'Posting not found.', {
+      hint: 'Refresh the queue and retry.',
+    });
+  }
+  try {
+    const { job } = enqueuePackages([posting], req.requestId);
+    logEvent('info', 'package.queued', `Package queued for ${posting.company}.`, {
+      requestId: req.requestId,
+      jobId: job.id,
+      postingId: posting.id,
+    });
+    res.status(202).json({ job, message: 'Package generation started.' });
+  } catch (err) {
+    const normalized = normalizeError(err, { code: 'PACKAGE_START_FAILED' });
+    sendError(req, res, 400, normalized.code, normalized.message, {
+      hint: normalized.hint,
+      details: normalized.details,
+    });
+  }
+});
+
+app.post('/api/liveness', (req, res) => {
+  try {
+    const ids = parseIds(req.body);
+    const { postings } = resolvePostings(ids);
+    if (!postings.length) {
+      return sendError(req, res, 404, 'POSTINGS_NOT_FOUND', 'None of the selected postings exist.', {
+        hint: 'Refresh the queue; the ids may be stale.',
+      });
+    }
+    const { job, skipped, urls } = enqueueLiveness(postings, req.requestId);
+    res.status(202).json({
+      job,
+      skipped,
+      message: `Checking ${urls} posting${urls === 1 ? '' : 's'}${skipped ? `; ${skipped} without a URL were skipped` : ''}.`,
+    });
+  } catch (err) {
+    const normalized = normalizeError(err, { code: 'LIVENESS_START_FAILED' });
+    sendError(req, res, 400, normalized.code, normalized.message, {
+      hint: normalized.hint,
+      details: normalized.details,
+    });
+  }
+});
+
+app.post('/api/packages', (req, res) => {
+  try {
+    const ids = parseIds(req.body);
+    const { postings } = resolvePostings(ids);
+    if (!postings.length) {
+      return sendError(req, res, 404, 'POSTINGS_NOT_FOUND', 'None of the selected postings exist.', {
+        hint: 'Refresh the queue; the ids may be stale.',
+      });
+    }
+    const { job } = enqueuePackages(postings, req.requestId);
+    res.status(202).json({ job, message: `Generating ${postings.length} package${postings.length === 1 ? '' : 's'} in the background.` });
+  } catch (err) {
+    const normalized = normalizeError(err, { code: 'PACKAGE_START_FAILED' });
+    sendError(req, res, 400, normalized.code, normalized.message, {
+      hint: normalized.hint,
+      details: normalized.details,
+    });
+  }
+});
+
+// ── Receipts for the standalone API consumers / older clients ───────────
+
+app.get('/api/applications', (_req, res) => {
+  res.json({ applications: readApplications(FILE.applications) });
+});
+
+app.post('/api/applications', (req, res) => {
+  const { company, role, date, score, status, notes, job_url } = req.body || {};
+  if (!company || !role) return res.status(400).json({ error: 'Company and role required' });
+  const apps = readApplications(FILE.applications);
+  const maxId = apps.reduce((max, app) => Math.max(max, parseInt(app.id, 10) || 0), 0);
+  try {
+    const id = appendApplication(FILE.applications, {
+      id: maxId + 1,
+      date: date || new Date().toISOString().slice(0, 10),
+      company,
+      role,
+      score: score || 'N/A',
+      status: normalizeStatus(status || 'Evaluated'),
+      pdf: '❌',
+      report: 'N/A',
+      notes: notes || '',
+      job_url: typeof job_url === 'string' ? job_url : '',
+    });
+    res.json({ success: true, id });
+  } catch (err) {
+    res.status(500).json({ error: `Failed to write tracker: ${err.message}` });
+  }
+});
+
+app.put('/api/applications/:id', (req, res) => {
+  const { status, notes, job_url } = req.body || {};
+  if (!fs.existsSync(FILE.applications)) return res.status(404).json({ error: 'Tracker not found' });
   const changes = {};
   if (status !== undefined) changes.status = normalizeStatus(status);
   if (notes !== undefined) changes.notes = String(notes);
   if (job_url !== undefined) changes.job_url = String(job_url);
-  if (Object.keys(changes).length === 0) return res.json({ success: true });
-
-  let found;
+  if (!Object.keys(changes).length) return res.json({ success: true });
   try {
-    found = updateApplication(DATA.applications, id, changes);
+    const found = updateApplication(FILE.applications, req.params.id, changes);
+    if (!found) return res.status(404).json({ error: `Application #${req.params.id} not found` });
+    res.json({ success: true });
   } catch (err) {
-    return res.status(500).json({ error: `Failed to write tracker: ${err.message}` });
+    res.status(500).json({ error: `Failed to write tracker: ${err.message}` });
   }
-  if (!found) {
-    return res.status(404).json({ error: `Application #${id} not found` });
-  }
-  res.json({ success: true });
 });
 
-// POST: Gmail sync
-app.post('/api/gmail-sync', (_req, res) => {
-  const script = path.join(PROJECT_ROOT, 'integrations', 'gmail_bridge.py');
-  if (!fs.existsSync(script)) {
-    return res.status(404).json({ error: 'Gmail bridge script not found' });
-  }
-
-  res.json({ status: 'started', message: 'Gmail sync initiated' });
-
-  // Run async — results will be reflected in data files
-  exec(`python3 "${script}"`, { cwd: PROJECT_ROOT }, (err, stdout, stderr) => {
-    if (err) {
-      console.error('Gmail sync error:', stderr);
-    } else {
-      console.log('Gmail sync output:', stdout);
-    }
-  });
-});
+// ── Scans ───────────────────────────────────────────────────────────────
 
 let scanRunning = false;
 
-// POST: Portal scan
-app.post('/api/scan', (_req, res) => {
+app.get('/api/scans', (_req, res) => {
+  const { meta } = current();
+  const history = parseTsv(FILE.scanHistory);
+  const byStatus = {};
+  for (const row of history) byStatus[row.status || 'unknown'] = (byStatus[row.status || 'unknown'] || 0) + 1;
+  res.json({
+    scans: meta.scans,
+    latestScan: meta.latestScan,
+    history: {
+      total: history.length,
+      byStatus,
+      recent: history.slice(0, 40),
+    },
+  });
+});
+
+app.post('/api/scan', (req, res) => {
   if (scanRunning) {
-    return res.status(409).json({
-      status: 'running',
-      message: 'A portal scan is already running.',
+    return sendError(req, res, 409, 'SCAN_ALREADY_RUNNING', 'A portal scan is already running.', {
+      hint: 'Wait for the current scan to finish; its output is in the API terminal and the next daily-scan file.',
     });
   }
-
   scanRunning = true;
+  const started = Date.now();
+  logEvent('info', 'scan.started', 'Portal scan started.', { requestId: req.requestId });
   exec('node scripts/scan.mjs', { cwd: PROJECT_ROOT, timeout: 10 * 60 * 1000 }, (err, stdout, stderr) => {
     scanRunning = false;
     if (err) {
-      console.error('Portal scan failed:', stderr || err.message);
-      return;
-    }
-    console.log('Portal scan output:', stdout);
-  });
-
-  res.json({
-    status: 'started',
-    message: 'Portal scan started. New matches will appear in the pipeline when it finishes.',
-  });
-});
-
-// POST: Init session
-app.post('/api/init-session', (_req, res) => {
-  const script = path.join(PROJECT_ROOT, 'scripts', 'init-session.mjs');
-
-  exec(`node "${script}" --force`, { cwd: PROJECT_ROOT }, (err, stdout, stderr) => {
-    if (err) {
-      return res.status(500).json({ error: stderr || err.message });
-    }
-    res.json({ success: true, output: stdout });
-  });
-});
-
-// POST: Generate CV (DE + EN dual-language)
-app.post('/api/generate-cv', (req, res) => {
-  res.status(410).json({
-    error: 'Local CV generation is retired.',
-    message: 'Build targeted CVs with the external designer_cvs_v3 project configured in config/resume-source.yml.',
-  });
-});
-
-// POST: Generate cover letter
-app.post('/api/generate-cover-letter', (req, res) => {
-  const { company, role, jobUrl, companySnippet, motivation, lang = 'de' } = req.body;
-  if (!company) {
-    return res.status(400).json({ error: 'company is required' });
-  }
-
-  const dateStr = new Date().toISOString().slice(0, 10);
-  const slug = company.toLowerCase().replace(/[^a-z0-9]+/g, '-');
-
-  // Write a minimal cover letter MD skeleton to output/
-  const mdPath = path.join(PROJECT_ROOT, 'output', `cover-letter-${slug}-${dateStr}.md`);
-  const pdfPath = path.join(PROJECT_ROOT, 'output', `cover-letter-${slug}-${dateStr}.pdf`);
-
-  const snippetBlock = companySnippet
-    ? `\n**Company Context:**\n${companySnippet}\n`
-    : '';
-
-  const motivationBlock = motivation
-    ? `\n${motivation}\n`
-    : '';
-
-  const mdContent = `# Cover Letter — ${company}
-**Position:** ${role || 'Position'}
-**Company:** ${company}
-**Date:** ${dateStr}
----
-${snippetBlock}
-Dear Hiring Team,
-
-I am writing to express my interest in the ${role || 'position'} at ${company}.
-With my background in AI, Computer Vision, and Robotics, I believe I can bring immediate value to your team.
-${motivationBlock}
-Please refer to my attached CV for details on my experience.
-
-Best regards,
-Sanket Mundle
-`;
-
-  fs.mkdirSync(path.dirname(mdPath), { recursive: true });
-  fs.writeFileSync(mdPath, mdContent, 'utf-8');
-
-  // Generate PDF
-  const scriptPath = path.join(PROJECT_ROOT, 'scripts', 'generate-cover-letter-pdf.mjs');
-  exec(`node "${scriptPath}" "${mdPath}" "${pdfPath}"`, { cwd: PROJECT_ROOT }, (err, _out, stderr) => {
-    if (err) {
-      return res.json({ success: true, md: mdPath, pdf: null, error: stderr || err.message, filename: path.basename(mdPath) });
-    }
-    res.json({ success: true, md: mdPath, pdf: pdfPath, filename: path.basename(pdfPath) });
-  });
-});
-
-// GET: Quick company research (fetches an external About page).
-// SSRF guard: http(s) only, private/loopback IPs denied (literal + DNS),
-// optional host allowlist, redirects capped and re-validated on every hop.
-const MAX_RESEARCH_REDIRECTS = 3;
-const RESEARCH_HOSTS = (process.env.DASHBOARD_RESEARCH_HOSTS || '')
-  .split(',')
-  .map((host) => host.trim().toLowerCase())
-  .filter(Boolean);
-
-function isPrivateHost(host) {
-  const h = String(host).toLowerCase().replace(/^\[|\]$/g, '');
-  if (h === 'localhost' || h.endsWith('.localhost') || h.endsWith('.local') || h.endsWith('.internal')) return true;
-  if (/^(0|10|127)\./.test(h) || /^192\.168\./.test(h) || /^172\.(1[6-9]|2\d|3[01])\./.test(h)) return true;
-  if (/^169\.254\./.test(h)) return true;
-  if (h === '::1' || h === '::' || h.startsWith('fc') || h.startsWith('fd') || h.startsWith('fe80') || h.startsWith('::ffff:')) return true;
-  return false;
-}
-
-async function validateResearchUrl(rawUrl) {
-  let parsed;
-  try {
-    parsed = new URL(String(rawUrl));
-  } catch {
-    return { ok: false, status: 400, reason: 'Invalid URL' };
-  }
-  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-    return { ok: false, status: 400, reason: 'Only http(s) URLs are allowed' };
-  }
-  const host = parsed.hostname.replace(/^\[|\]$/g, '');
-  if (isPrivateHost(host)) {
-    return { ok: false, status: 400, reason: 'Private or loopback addresses are not allowed' };
-  }
-  if (RESEARCH_HOSTS.length && !RESEARCH_HOSTS.some((allowed) => host === allowed || host.endsWith(`.${allowed}`))) {
-    return { ok: false, status: 400, reason: `Host not in allowlist (${RESEARCH_HOSTS.join(', ')})` };
-  }
-  try {
-    const addresses = await dns.promises.lookup(host, { all: true });
-    if (!addresses.length || addresses.some(({ address }) => isPrivateHost(address))) {
-      return { ok: false, status: 400, reason: 'Host resolves to a private address' };
-    }
-  } catch {
-    return { ok: false, status: 400, reason: 'Host could not be resolved' };
-  }
-  return { ok: true, url: parsed.toString() };
-}
-
-app.get('/api/company-research', async (req, res) => {
-  const { url } = req.query;
-  if (!url) return res.status(400).json({ error: 'url is required' });
-
-  let current = String(url);
-  for (let hop = 0; hop <= MAX_RESEARCH_REDIRECTS; hop += 1) {
-    const guard = await validateResearchUrl(current);
-    if (!guard.ok) return res.status(guard.status).json({ success: false, error: guard.reason, text: '' });
-    current = guard.url;
-
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 8000);
-    let response;
-    try {
-      response = await fetch(current, {
-        signal: controller.signal,
-        redirect: 'manual',
-        headers: { 'User-Agent': 'Mozilla/5.0 (compatible; CareerOpsBot/1.0)' },
+      logEvent('error', 'scan.failed', 'Portal scan failed.', {
+        requestId: req.requestId,
+        durationMs: Date.now() - started,
+        hint: 'Read the scan stderr below, then run `npm run scan` in a terminal to reproduce.',
+        stderr: String(stderr || '').slice(-4000),
+        error: err.message,
       });
-    } catch (err) {
-      return res.status(504).json({ success: false, error: `Fetch failed: ${err.message}`, text: '' });
-    } finally {
-      clearTimeout(timeout);
+    } else {
+      logEvent('info', 'scan.finished', 'Portal scan finished.', {
+        requestId: req.requestId,
+        durationMs: Date.now() - started,
+        stdout: String(stdout || '').split('\n').filter(Boolean).slice(-5).join(' '),
+      });
     }
-
-    if ([301, 302, 303, 307, 308].includes(response.status) && response.headers.get('location')) {
-      if (hop === MAX_RESEARCH_REDIRECTS) {
-        return res.status(502).json({ success: false, error: 'Too many redirects', text: '' });
-      }
-      current = new URL(response.headers.get('location'), current).toString();
-      continue;
-    }
-    if (!response.ok) {
-      return res.status(502).json({ success: false, error: `Upstream returned ${response.status}`, text: '' });
-    }
-    if (Number(response.headers.get('content-length') || 0) > 2_000_000) {
-      return res.status(413).json({ success: false, error: 'Upstream response too large', text: '' });
-    }
-
-    try {
-      const html = await response.text();
-      // Simple text extraction: strip tags, collapse whitespace
-      const text = html
-        .replace(/<script[^>]*>[\s\S]*?<\/script>/gi, '')
-        .replace(/<style[^>]*>[\s\S]*?<\/style>/gi, '')
-        .replace(/<[^>]+>/g, ' ')
-        .replace(/\s+/g, ' ')
-        .trim()
-        .slice(0, 3000);
-      return res.json({ success: true, text, url: current });
-    } catch (err) {
-      return res.status(502).json({ success: false, error: `Failed to read response: ${err.message}`, text: '' });
-    }
-  }
-  return res.status(502).json({ success: false, error: 'Too many redirects', text: '' });
+  });
+  res.json({ status: 'started', message: 'Scan started. New roles will appear after it finishes.' });
 });
 
-// GET: List output files (PDFs)
-app.get('/api/output-files', (_req, res) => {
-  const outputDir = path.join(PROJECT_ROOT, 'output');
-  if (!fs.existsSync(outputDir)) return res.json({ files: [] });
+// ── Jobs, logs and agent diagnostics ────────────────────────────────────
 
-  const files = fs.readdirSync(outputDir)
-    .filter(f => f.endsWith('.pdf') || f.endsWith('.html') || f.endsWith('.md'))
-    .map(f => {
-      const fullPath = path.join(outputDir, f);
-      let stat;
-      try { stat = fs.statSync(fullPath); } catch { return null; }
-      return { filename: f, modified: stat.mtime.toISOString(), size: stat.size, url: `/api/output-files/${encodeURIComponent(f)}` };
+app.get('/api/jobs', (req, res) => {
+  const limit = Math.min(50, Math.max(1, Number(req.query.limit) || 20));
+  res.json({ jobs: listJobs(limit) });
+});
+
+app.get('/api/jobs/:id', (req, res) => {
+  const job = getJob(req.params.id);
+  if (!job) {
+    return sendError(req, res, 404, 'JOB_NOT_FOUND', 'Job not found.', {
+      hint: 'List recent jobs with GET /api/jobs; ids are not reused across restarts.',
+    });
+  }
+  res.json({ job });
+});
+
+app.post('/api/jobs/:id/cancel', (req, res) => {
+  const job = cancelJob(req.params.id);
+  if (!job) {
+    return sendError(req, res, 404, 'JOB_NOT_FOUND', 'Job not found.', {
+      hint: 'List recent jobs with GET /api/jobs.',
+    });
+  }
+  logEvent('info', 'job.cancel_api', `Cancel requested for ${job.id}.`, {
+    requestId: req.requestId,
+    jobId: job.id,
+    status: job.status,
+  });
+  res.json({ job });
+});
+
+app.get('/api/logs', (req, res) => {
+  res.json({
+    logs: readLogs({
+      limit: req.query.limit,
+      level: req.query.level ? String(req.query.level) : undefined,
+      event: req.query.event ? String(req.query.event) : undefined,
+      since: req.query.since ? String(req.query.since) : undefined,
+    }),
+    filters: {
+      limit: Number(req.query.limit) || 60,
+      level: req.query.level || null,
+      event: req.query.event || null,
+      since: req.query.since || null,
+    },
+  });
+});
+
+app.get('/api/debug', async (req, res) => {
+  try {
+    res.json(await buildDebug(req));
+  } catch (err) {
+    const normalized = normalizeError(err, { code: 'DEBUG_FAILED' });
+    sendError(req, res, 500, normalized.code, normalized.message, {
+      hint: 'Read the API terminal. The debug endpoint itself failed, so no file diagnostics are available.',
+      details: normalized.details,
+    });
+  }
+});
+
+app.get('/api/debug/bundle', async (req, res) => {
+  try {
+    const bundle = await buildDebugBundle(req);
+    if (req.query.download) {
+      res.setHeader('Content-Disposition', 'attachment; filename="career-ops-dashboard-debug.md"');
+    }
+    res.type('text/markdown').send(bundle);
+  } catch (err) {
+    const normalized = normalizeError(err, { code: 'DEBUG_BUNDLE_FAILED' });
+    sendError(req, res, 500, normalized.code, normalized.message, {
+      hint: 'Read the API terminal; the bundle could not be assembled.',
+    });
+  }
+});
+
+// ── Profile, session, files ─────────────────────────────────────────────
+
+app.get('/api/profile', (_req, res) => {
+  const text = readTextSafe(FILE.profile);
+  if (!text) return res.status(404).json({ error: 'Profile not found' });
+  try {
+    res.json(yaml.load(text) || {});
+  } catch (err) {
+    res.status(500).json({ error: `profile.yml is not valid YAML: ${err.message}` });
+  }
+});
+
+app.get('/api/session', (_req, res) => {
+  const text = readTextSafe(FILE.session);
+  if (!text) return res.json({ initialized: false });
+  try {
+    res.json(JSON.parse(text));
+  } catch (err) {
+    res.status(500).json({ error: `Malformed session-state.json: ${err.message}` });
+  }
+});
+
+app.get('/api/output-files', (_req, res) => {
+  if (!fs.existsSync(DIR.output)) return res.json({ files: [] });
+  const files = fs
+    .readdirSync(DIR.output)
+    .filter((name) => /\.(pdf|html|md|txt)$/i.test(name))
+    .map((name) => {
+      const full = path.join(DIR.output, name);
+      try {
+        const stat = fs.statSync(full);
+        return {
+          filename: name,
+          path: relativeToProject(full),
+          modified: stat.mtime.toISOString(),
+          size: stat.size,
+          url: `/api/output-files/${encodeURIComponent(name)}`,
+        };
+      } catch {
+        return null;
+      }
     })
     .filter(Boolean)
     .sort((a, b) => b.modified.localeCompare(a.modified));
-
   res.json({ files });
 });
 
-// Approved artifact routes — basename only, no directory traversal.
-app.get('/api/output-files/:name', (req, res) =>
-  serveArtifact(req, res, path.join(PROJECT_ROOT, 'output')));
-app.get('/api/reports/:name', (req, res) =>
-  serveArtifact(req, res, path.join(PROJECT_ROOT, 'reports')));
+app.get('/api/output-files/:name', (req, res) => serveArtifact(req, res, DIR.output));
+app.get('/api/reports/:name', (req, res) => serveArtifact(req, res, DIR.reports));
 
-// Health check
+// ── Health ──────────────────────────────────────────────────────────────
+
 app.get('/api/health', (_req, res) => {
+  let counts = null;
+  try {
+    const { postings } = current();
+    counts = { postings: postings.length };
+  } catch {
+    counts = null;
+  }
   res.json({
     status: 'ok',
     project_root: PROJECT_ROOT,
+    counts,
     files_present: {
-      applications: fs.existsSync(DATA.applications),
-      burnList: fs.existsSync(DATA.burnList),
-      session: fs.existsSync(DATA.session),
-      knowledgeBase: fs.existsSync(DATA.knowledgeBase),
-      profile: fs.existsSync(DATA.profile),
-    }
+      applications: fs.existsSync(FILE.applications),
+      reports: fs.existsSync(DIR.reports),
+      jobDescriptions: fs.existsSync(DIR.jobDescriptions),
+      dailyScans: fs.existsSync(DIR.dailyScans),
+      profile: fs.existsSync(FILE.profile),
+      output: fs.existsSync(DIR.output),
+    },
   });
 });
 
-// Serve the built frontend SPA (must be after API routes)
+// ── Built SPA (after API routes) ────────────────────────────────────────
+
 const distDir = path.join(PROJECT_ROOT, 'dashboard', 'dist');
 if (fs.existsSync(path.join(distDir, 'index.html'))) {
   app.use(express.static(distDir));
-  app.get('/{*path}', (_req, res) => {
-    res.sendFile(path.join(distDir, 'index.html'));
-  });
+  app.get('/{*path}', (_req, res) => res.sendFile(path.join(distDir, 'index.html')));
 }
 
-const PORT = process.env.API_PORT || 3001;
+// Express's default handler answers with an HTML stack trace outside
+// production; agents and the UI both expect the JSON error shape.
+app.use((err, req, res, _next) => {
+  const status = Number(err?.status || err?.statusCode) || 500;
+  const normalized = normalizeError(err, { code: 'UNHANDLED_ERROR' });
+  logEvent('error', 'api.unhandled', normalized.message, {
+    requestId: req.requestId,
+    path: req.originalUrl?.split('?')[0],
+    code: normalized.code,
+    details: normalized.details,
+  });
+  if (res.headersSent) return res.end();
+  return res.status(status).json({
+    error: status >= 500 ? 'The dashboard hit an unexpected error.' : normalized.message,
+    code: normalized.code,
+    hint: 'Read GET /api/debug for the request id, recent logs and file checks.',
+    requestId: req.requestId || null,
+  });
+});
+
+const PORT = process.env.API_PORT || 3100;
 app.listen(PORT, '127.0.0.1', () => {
-  console.log(`\n🚀 Career-Ops Dashboard running on http://127.0.0.1:${PORT}`);
-  console.log(`   Project root: ${PROJECT_ROOT}`);
-  if (!AUTH_TOKEN) {
-    console.warn('   ⚠️  No API token configured — set DASHBOARD_API_TOKEN or create .dashboard-token to require auth on /api routes.');
-  }
-  console.log(`   Endpoints:`);
-  console.log(`     GET  /api/applications`);
-  console.log(`     GET  /api/burn-list`);
-  console.log(`     GET  /api/pipeline`);
-  console.log(`     GET  /api/session`);
-  console.log(`     GET  /api/profile`);
-  console.log(`     GET  /api/stats`);
-  console.log(`     GET  /api/reports`);
-  console.log(`     POST /api/gmail-sync`);
-  console.log(`     POST /api/scan`);
-  console.log(`     POST /api/applications`);
-  console.log(`     PUT  /api/applications/:id`);
+  console.log(`\nCareer-Ops dashboard → http://127.0.0.1:${PORT}`);
+  console.log(`  project root: ${PROJECT_ROOT}`);
+  console.log(`  auth: ${AUTH_TOKEN ? 'token required' : 'local only, no token'}`);
   console.log('');
 });

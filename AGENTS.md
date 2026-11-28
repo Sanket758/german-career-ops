@@ -189,5 +189,49 @@ from today onwards belong in `reports/`, `output/` and `data/daily-scans/`.
 
 After adding TSVs, run in order: `npm run doctor` → `node scripts/verify-pipeline.mjs` → `node scripts/normalize-statuses.mjs` → `node scripts/dedup-tracker.mjs` → `node scripts/merge-tracker.mjs`. Choose a TSV row ID above the current maximum; the merge script treats column 1 as a tracker row ID. Current max: #184. Dedup/merge preserve distinct LinkedIn postings when their job IDs differ.
 
+## Dashboard (redesigned 2026-11-27)
+
+The dashboard is a read-only view over the pipeline's artefacts plus one safe
+writer. It does **not** keep a second database: reports, the tracker, daily
+scans, JD archives and `output/` are joined on every request.
+
+```bash
+npm run dashboard            # API + Vite dev server
+npm run dashboard:build      # production bundle; then node dashboard/server/api.mjs
+```
+
+- **Source of truth:** `reports/*.md` for evaluations, `data/applications.md`
+  for status, `data/daily-scans/*.results.json` for location/age/provider,
+  `data/job-descriptions/` for un-evaluated JDs, `output/` for packages.
+- **Writes:** statuses and notes only through `scripts/lib/tracker-store.mjs`;
+  the first triage creates the tracker row, later changes update it in place.
+  Do not add a second writer.
+- **Tests never touch the real tracker:** `DASHBOARD_TRACKER_FILE` overrides
+  the path, and the Playwright suite boots from `/tmp/opencode/jobtrackr-e2e`.
+- **Local folders:** `POST /api/postings/:id/reveal` is whitelisted to
+  `reports/`, `output/`, `data/job-descriptions/` and `data/daily-scans/`; it
+  uses `xdg-open`/`open`/`explorer` and returns the path as a fallback.
+- **Bulk triage:** `POST /api/postings/bulk/status` runs the same per-row
+  writer; the Queue's Select mode confirms before applying. Keep it that way —
+  never batch-write the markdown table directly.
+- **Liveness:** `POST /api/liveness` runs a serial headless-Chromium job and
+  caches evidence in `data/liveness.json`. `active` / `expired` / `uncertain`;
+  access walls and timeouts are always `uncertain`, never auto-"closed". It never
+  changes a status by itself.
+- **Packages:** `POST /api/packages` copies the curated PDF chosen from
+  `config/resume-source.yml` to `output/cv-<company>-<date>.pdf`, plus
+  `output/cover-letter-<company>-<date>.pdf` only when a matching, already
+  humanized `output/cover-letter-*.md` draft exists (company + **Position:**
+  must match). Never merge the two PDFs, never re-render `cv.md`, and never let
+  the job generate prose.
+- **Jobs + logs:** browser work runs one at a time (`server/lib/jobs.mjs`);
+  structured JSONL logs live in `data/logs/`, secrets are redacted, and
+  `GET /api/debug` / `/api/debug/bundle` are the agent-facing diagnosis path.
+  Every API response carries `X-Request-Id`.
+- **Checks:** `npm --prefix dashboard run typecheck`, `test:api` (27 Node tests)
+  and `test:e2e` (10 Playwright tests).
+- **Design:** `data-terminal` direction; Public Sans + JetBrains Mono; colour
+  only on scores/status. See `dashboard/README.md`.
+
 ## MCP Servers
 - startupjobs.de (German DeepTech startup jobs): configured in `.mcp.json`, `.cursor/mcp.json`, and `opencode.json` (endpoint `https://mcp.startupjobs.de/sse`). See `startupjobs.md` for tools and usage.

@@ -1,114 +1,67 @@
-# JobTrackr Dashboard — E2E Test Suite
+# Career-Ops Dashboard — E2E suite
 
-Playwright end-to-end tests for the career-ops dashboard (`dashboard/src`) and
-its Express API (`dashboard/server/api.mjs`).
-
-## Quick start
+Playwright tests for the queue, triage writes, the other views and the phone
+layout. The API under test is always booted from a throwaway sandbox.
 
 ```bash
 cd dashboard
-npm run test:e2e            # full suite (43+ tests, ~1.5 min)
-npm run test:e2e:headed     # same, with a visible browser
-npm run test:e2e:report     # open the HTML report
+npm run test:e2e
+npm run test:e2e:headed
+npm run test:e2e:report
 ```
 
-Requires the Playwright browser binaries:
+Requires `npx playwright install chromium`.
 
-```bash
-npx playwright install chromium
-```
+## Isolation
 
-## How the suite is isolated from your real data
-
-`dashboard/server/api.mjs` resolves its project root from its own location, so
-it reads **and writes** `data/applications.md` relative to wherever it runs.
-The suite therefore boots the API from a throwaway sandbox root:
+`e2e/scripts/sandbox.mjs` rebuilds `/tmp/opencode/jobtrackr-e2e` from the repo:
 
 ```
-/tmp/opencode/jobtrackr-e2e/          (override with E2E_SANDBOX_ROOT)
-├── dashboard/server/api.mjs   ← copy; its __dirname decides the data root
-├── dashboard/node_modules     ← symlink to the repo's node_modules
-├── data/                      ← seeded copy of the real data dir
-├── config/profile.yml         ← seeded copy
-└── .pristine/applications.md  ← snapshot used to reset state between tests
+sandbox/
+├── dashboard/server/          copy of the API and its lib modules
+├── dashboard/node_modules     symlink to the repo's dashboard deps
+├── node_modules               symlink to the repo root deps (js-yaml, playwright)
+├── scripts/lib/               copy of the shared tracker modules
+├── scripts/liveness-core.mjs  copy of the classifier imported by lib/liveness.mjs
+├── reports/                   copy of the current evaluation reports
+├── data/applications.md       copy of the real tracker, reset between tests
+├── data/job-descriptions/     copy
+├── data/daily-scans/          copy
+├── output/                    copy
+├── config/profile.yml         copy
+└── .pristine/applications.md  snapshot restored by resetSandboxTracker()
 ```
 
-`e2e/scripts/sandbox.mjs` builds it; `e2e/scripts/sandbox-api.mjs` builds it and
-then boots the API. The real `data/applications.md` is **never** written to.
+The API is started on `127.0.0.1:3102` (override with `E2E_API_PORT`) and Vite
+on `5173`. The real `data/applications.md` is never written to.
 
-```bash
-node e2e/scripts/sandbox.mjs prepare   # rebuild the sandbox from the repo
-node e2e/scripts/sandbox.mjs reset     # restore the pristine tracker
-node e2e/scripts/sandbox.mjs status    # show what the sandbox contains
-```
+## Specs
 
-## Layout
-
-```
-dashboard/
-├── playwright.config.ts        # baseURL, reporters, webServer, artifacts
-└── e2e/
-    ├── scripts/
-    │   ├── sandbox.mjs        # sandbox prepare / reset / status
-    │   └── sandbox-api.mjs    # webServer entry: prepare + boot the API
-    ├── helpers/
-    │   ├── dashboard.ts       # page object (locators + navigation helpers)
-    │   └── sandbox.ts         # tracker reset/append + API reads
-    ├── specs/                 # one file per feature area
-    └── artifacts/             # gitignored: screenshots, videos, traces, reports
-```
-
-## Coverage
-
-| Spec | Area | Tests |
-| --- | --- | --- |
-| `01-dashboard-shell` | Boot, LIVE/DEMO indicator, metric cards vs. API, tab navigation, sidebar collapse, ⌘K focus | 6 |
-| `02-applications-table` | Row counts, status chips, search, empty state, sorting, sidebar visibility toggles | 7 |
-| `03-application-detail` | Open/close modal, status change persisted to the tracker, notes, write-failure error | 5 |
-| `04-new-application` | Disabled save button, create + appear in tracker, initial status, API error, cancel | 5 |
-| `05-pipeline-board` | Stage columns, card placement, card → detail modal, SKIP stage hidden | 4 |
-| `06-burn-list` | Cooldown summary tiles, countdowns, Ready / Cooldown filters | 4 |
-| `07-degraded-states` | API unreachable → demo fallback, empty tracker, 500 responses, failed create | 4 |
-| `08-responsive` | Phone rail collapse/expand, collapsed-rail navigation, tablet width, no sideways page scroll | 5 |
-| `09-tracker-integrity` | Rows with non-canonical status, missing score, missing report link | 3 |
-| `10-visual-evidence` | Screenshot capture of every major view (desktop + phone) | 1 |
-
-## Artifacts
-
-| Path | Contents |
+| Spec | Covers |
 | --- | --- |
-| `e2e/artifacts/html-report/index.html` | Playwright HTML report |
-| `e2e/artifacts/junit.xml` | JUnit XML for CI |
-| `e2e/artifacts/test-results/` | Screenshots, videos and traces per test (failures keep the trace) |
-| `e2e/artifacts/screenshots/` | Visual evidence PNGs of every view |
+| `01-queue.spec.ts` | Evaluated roles rank above pre-scores, ladder renders, tabs + search filter |
+| `02-triage.spec.ts` | Applied row is created once, SKIP reason is stored, status change updates the same row, report renders |
+| `03-views.spec.ts` | Rail reaches Applications, Scans and Profile with real content |
+| `04-phone.spec.ts` | Bottom navigation, detail sheet, no horizontal page overflow |
+| `05-bulk.spec.ts` | Multi-select bulk applied writes one row per posting; Profile diagnostics render |
 
-## Adding a test
+Mutating tests call `resetSandboxTracker()` in `beforeEach`. The bulk test uses
+the `Bulk triage` region and its confirmation step. Locators use roles,
+accessible names and the stable structural classes (`qrow`, `drawer`,
+`ladder__dot`).
 
-```ts
-import { expect, test } from '@playwright/test';
-import { Dashboard } from '../helpers/dashboard';
+The suite does not run liveness or package jobs: both launch Chromium against the
+network and would make the suite slow and non-deterministic. Their modules are
+covered by `server/test/liveness.test.mjs` and `server/test/packages.test.mjs`,
+and the smoke path is documented in `dashboard/README.md`.
 
-test('should <expected behaviour>', async ({ page }) => {
-  const dash = new Dashboard(page);
-  await dash.open();                       // boots the app and waits for the API probe
-  await dash.openTab('Applications');     // header tab
-  // Act + Assert …
-});
+Job summaries, structured logs and liveness results written during a run live
+under the sandbox `data/` directory, never in the real `data/`.
+
+## Sandbox commands
+
+```bash
+node e2e/scripts/sandbox.mjs prepare
+node e2e/scripts/sandbox.mjs reset
+node e2e/scripts/sandbox.mjs status
 ```
-
-Conventions used in this suite:
-
-* Locate by **role / accessible name**, never by Tailwind class. The app ships
-  no `data-testid` attributes, so the page object centralises the locators.
-* Never wait on a timer — use `expect(...).toBeVisible()` and `expect.poll`.
-* Mutating tests call `resetSandboxTracker()` in `beforeEach`/`afterEach`.
-* Guard data-dependent assertions with `test.skip(...)` when the tracker does
-  not contain the rows a test needs.
-
-## Notes
-
-* The frontend calls `http://localhost:3001` directly (CORS is enabled
-  server-side), so the API must own port 3001 during a run.
-* `fullyParallel` is off and `workers: 1` — the suite shares one sandbox
-  tracker.
-* `retries` is 0 locally and 1 in CI (`CI=true`).

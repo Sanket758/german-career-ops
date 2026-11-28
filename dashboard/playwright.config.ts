@@ -11,7 +11,7 @@ import { defineConfig, devices } from '@playwright/test';
  * Run with:  npm run test:e2e          (from dashboard/)
  * Artifacts: dashboard/e2e/artifacts/
  */
-const API_PORT = process.env.E2E_API_PORT || '3001';
+const API_PORT = process.env.E2E_API_PORT || '3102';
 const API_BASE = `http://127.0.0.1:${API_PORT}`;
 
 export default defineConfig({

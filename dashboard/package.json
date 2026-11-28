@@ -1,5 +1,5 @@
 {
-  "name": "react-vite-tailwind",
+  "name": "career-ops-dashboard",
   "private": true,
   "version": "0.0.0",
   "type": "module",
@@ -9,19 +9,17 @@
     "preview": "vite preview",
     "start": "node server/api.mjs",
     "dev:all": "concurrently --kill-others-on-fail -n api,ui -c cyan,green \"node server/api.mjs\" \"vite\"",
+    "typecheck": "tsc --noEmit",
+    "test:api": "node --test server/test/*.test.mjs",
     "test:e2e": "playwright test",
     "test:e2e:headed": "playwright test --headed",
     "test:e2e:report": "playwright show-report e2e/artifacts/html-report"
   },
   "dependencies": {
-    "clsx": "2.1.1",
-    "cors": "^2.8.6",
     "express": "^5.2.1",
     "lucide-react": "^1.9.0",
     "react": "19.2.3",
-    "react-dom": "19.2.3",
-    "recharts": "^3.8.1",
-    "tailwind-merge": "3.4.0"
+    "react-dom": "19.2.3"
   },
   "devDependencies": {
     "@playwright/test": "^1.62.1",
