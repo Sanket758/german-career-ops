@@ -91,30 +91,61 @@ function ensureDir(dir) {
 export function prepareSandbox() {
   fs.rmSync(SANDBOX_ROOT, { recursive: true, force: true });
 
-  for (const dir of ['data', 'config', 'output', 'reports', 'dashboard/server', 'scripts/lib', '.pristine']) {
+  for (const dir of ['data', 'config', 'output', 'reports', 'dashboard', 'scripts', '.pristine']) {
     ensureDir(path.join(SANDBOX_ROOT, dir));
   }
 
   // The API copy must live INSIDE the sandbox — its __dirname is what makes
-  // PROJECT_ROOT point at the sandbox instead of the real repo.
+  // PROJECT_ROOT point at the sandbox instead of the real repo. Copy the whole
+  // server tree so new lib modules are included automatically.
+  fs.cpSync(path.join(DASHBOARD_DIR, 'server'), path.join(SANDBOX_ROOT, 'dashboard/server'), {
+    recursive: true,
+  });
+
+  // The API imports the shared tracker modules via ../../scripts/lib/….
+  fs.cpSync(path.join(PROJECT_ROOT, 'scripts', 'lib'), path.join(SANDBOX_ROOT, 'scripts/lib'), {
+    recursive: true,
+  });
+  // The liveness classifier is imported directly by lib/liveness.mjs.
   fs.copyFileSync(
-    path.join(DASHBOARD_DIR, 'server/api.mjs'),
-    path.join(SANDBOX_ROOT, 'dashboard/server/api.mjs'),
+    path.join(PROJECT_ROOT, 'scripts/liveness-core.mjs'),
+    path.join(SANDBOX_ROOT, 'scripts/liveness-core.mjs'),
+  );
+  // Package generation imports the resume-source resolver at startup, even
+  // when the E2E run never generates a package.
+  fs.copyFileSync(
+    path.join(PROJECT_ROOT, 'scripts/resume-source.mjs'),
+    path.join(SANDBOX_ROOT, 'scripts/resume-source.mjs'),
   );
 
-  // api.mjs imports the shared tracker modules via ../../scripts/lib/…; copy
-  // the same modules into the sandbox so the server under test is identical.
-  for (const file of ['tracker-rules.mjs', 'tracker-store.mjs']) {
-    fs.copyFileSync(
-      path.join(PROJECT_ROOT, 'scripts', 'lib', file),
-      path.join(SANDBOX_ROOT, 'scripts', 'lib', file),
-    );
-  }
-
-  // express + cors are installed in dashboard/node_modules — link, don't copy.
+  // express lives in dashboard/node_modules; js-yaml lives in the repo root.
+  // Link both so resolution matches the real install without copying anything.
   const nodeModules = path.join(DASHBOARD_DIR, 'node_modules');
   if (fs.existsSync(nodeModules)) {
     fs.symlinkSync(nodeModules, path.join(SANDBOX_ROOT, 'dashboard/node_modules'), 'dir');
+  }
+  const rootNodeModules = path.join(PROJECT_ROOT, 'node_modules');
+  if (fs.existsSync(rootNodeModules)) {
+    fs.symlinkSync(rootNodeModules, path.join(SANDBOX_ROOT, 'node_modules'), 'dir');
+  }
+
+  // The dashboard derives every screen from these artefacts; seed the current
+  // evaluation set so the queue under test is the real one.
+  if (fs.existsSync(path.join(PROJECT_ROOT, 'reports'))) {
+    fs.cpSync(path.join(PROJECT_ROOT, 'reports'), path.join(SANDBOX_ROOT, 'reports'), {
+      recursive: true,
+    });
+  }
+  for (const dir of ['job-descriptions', 'daily-scans']) {
+    const source = path.join(PROJECT_ROOT, 'data', dir);
+    if (fs.existsSync(source)) {
+      fs.cpSync(source, path.join(SANDBOX_ROOT, 'data', dir), { recursive: true });
+    }
+  }
+  if (fs.existsSync(path.join(PROJECT_ROOT, 'output'))) {
+    fs.cpSync(path.join(PROJECT_ROOT, 'output'), path.join(SANDBOX_ROOT, 'output'), {
+      recursive: true,
+    });
   }
 
   // Seed data.
