@@ -279,7 +279,7 @@ function repairEntryBlock(block, researchUrl) {
   return out;
 }
 
-async function repairStaleEntries(lines, rows, dryRun) {
+export async function repairStaleEntries(lines, rows, dryRun, deadCache = new Map(), probe = isDead) {
   const byName = new Map(rows.map(r => [normalizeName(r.company), r]));
   const repaired = [];
 
@@ -295,31 +295,43 @@ async function repairStaleEntries(lines, rows, dryRun) {
     }
   }
 
+  // Collect eligible replacements first, then probe them in a bounded pool.
+  // The write phase below stays strictly serial after every probe completes.
+  const candidates = [];
   for (const b of blocks) {
-    const key = normalizeName(b.name);
-    const row = byName.get(key);
+    const row = byName.get(normalizeName(b.name));
     if (!row || !row.careers_url) continue;
     const blockText = lines.slice(b.start, b.end).join('\n');
     const urlMatch = blockText.match(/^\s*careers_url:\s*(\S+)/m);
-    if (!urlMatch) continue;
-    if (urlMatch[1] === row.careers_url) continue;
-
-    // Only touch a board the user already declared dead.
+    if (!urlMatch || urlMatch[1] === row.careers_url) continue;
     if (!isDeadByUserReason(blockText)) continue;
+    candidates.push({ b, row, oldUrl: urlMatch[1] });
+  }
 
+  const pending = [...new Set(candidates.map(c => c.row.careers_url))]
+    .filter(url => !deadCache.has(url));
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(5, pending.length) }, async () => {
+    while (next < pending.length) {
+      const url = pending[next++];
+      deadCache.set(url, await probe(url));
+    }
+  }));
+
+  for (const { b, row, oldUrl } of candidates) {
     // The replacement must actually be live — otherwise leave the entry alone.
-    if (await isDead(row.careers_url)) {
+    if (deadCache.get(row.careers_url)) {
       console.log(`  SKIP ${b.name}: replacement ${row.careers_url} is not live either`);
       continue;
     }
-
-    repaired.push({ name: b.name, old: urlMatch[1], next: row.careers_url });
+    const blockText = lines.slice(b.start, b.end).join('\n');
+    repaired.push({ name: b.name, old: oldUrl, next: row.careers_url });
     if (!dryRun) {
       const newBlock = repairEntryBlock(blockText, row.careers_url);
       lines.splice(b.start, b.end - b.start, ...newBlock.split('\n'));
       // Re-index after mutation and continue. The recursion's own repairs
       // must be merged with ours, not replace them.
-      const rest = await repairStaleEntries(lines, rows, dryRun);
+      const rest = await repairStaleEntries(lines, rows, dryRun, deadCache, probe);
       return { lines: rest.lines, repaired: [...repaired, ...rest.repaired] };
     }
   }
