@@ -16,12 +16,22 @@
  *
  * Usage:
  *   node scripts/apply-tracked-companies.mjs [--dry-run]
+ *   node scripts/apply-tracked-companies.mjs --from-scan [results.json] [--dry-run]
+ *
+ * --from-scan promotes the companies a scan turned up. It reads a daily-scan
+ * results file (default: today's data/daily-scans/<date>.results.json), derives
+ * each company's careers board from the posting URL, and adds the ones whose
+ * board both maps to a supported provider and is not already tracked.
+ * Companies without a derivable board stay out: tracked_companies requires a
+ * careers_url that scan.mjs can actually fetch.
  */
 
 import { readFileSync, writeFileSync, existsSync } from 'fs';
 import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
 import yaml from 'js-yaml';
+import { boardRoot } from './lib/startupmap.mjs';
+import { detectProvider } from './lib/ats-providers.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const PORTALS = join(ROOT, 'portals.yml');
@@ -82,6 +92,63 @@ function greenhouseApi(careersUrl) {
   const m = careersUrl.match(/job-boards(?:\.eu)?\.greenhouse\.io\/([^/?#]+)/i);
   if (!m) return null;
   return `https://boards-api.greenhouse.io/v1/boards/${m[1]}/jobs`;
+}
+
+// ── scan results → source rows ─────────────────────────────────────────
+// A scan row carries the posting URL, not the board. boardRoot() turns the
+// posting into the board root the same way the digest links do, and
+// detectProvider() proves scan.mjs can fetch it before we track it.
+export function loadScanRows(scanPath) {
+  const raw = JSON.parse(readFileSync(scanPath, 'utf-8'));
+  const rows = Array.isArray(raw) ? raw : Object.values(raw || {});
+  if (!rows.length) return [];
+  // The scan date is the run, not the posting date carried by each row.
+  const scanDate = (scanPath.match(/(\d{4}-\d{2}-\d{2})/) || [])[1]
+    || new Date().toISOString().slice(0, 10);
+
+  const byCompany = new Map();
+  for (const r of rows) {
+    const company = String(r.company || '').trim();
+    const url = String(r.url || '').trim();
+    if (!company || !/^https?:/i.test(url)) continue;
+    const careersUrl = boardRoot(url);
+    if (!careersUrl) continue;
+    if (!detectProvider(careersUrl)) continue;
+
+    const key = normalizeName(company);
+    const cur = byCompany.get(key) || { company, careers_url: careersUrl, roles: 0 };
+    cur.roles += 1;
+    const parts = String(r.notes || '').split('·').map(s => s.trim()).filter(Boolean);
+    const ats = parts.map(p => p.match(/^ats:([a-z0-9-]+)$/i)).find(Boolean);
+    const stage = parts[parts.length - 1];
+    if (ats) cur.ats = ats[1];
+    if (stage && !/^ats:/i.test(stage) && stage !== 'startupmap') cur.stage = stage;
+    byCompany.set(key, cur);
+  }
+
+  return [...byCompany.values()].map(c => {
+    const bits = [c.ats && `ats:${c.ats}`, c.stage].filter(Boolean).join(', ');
+    return {
+      ...c,
+      notes: `Promoted from startupmap.one scan ${scanDate}${bits ? ` (${bits})` : ''}.`,
+      entryBuilder: 'scan',
+    };
+  });
+}
+
+// Scan-promoted entries are early-stage startups discovered through the
+// aggregator, not hand-researched targets: tier2, alongside the other
+// Germany-wide relocate companies.
+function buildScanEntry(row) {
+  const lines = [];
+  lines.push(`  - name: ${yamlString(row.company)}`);
+  lines.push(`    careers_url: ${row.careers_url}`);
+  const api = greenhouseApi(row.careers_url);
+  if (api) lines.push(`    api: ${api}`);
+  lines.push(`    notes: "${String(row.notes || '').replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`);
+  lines.push('    priority: tier2');
+  lines.push('    enabled: true');
+  return lines.join('\n');
 }
 
 // ── entry builder ──────────────────────────────────────────────────────
@@ -297,6 +364,18 @@ async function main() {
   const dryRun = process.argv.includes('--dry-run');
   const repair = process.argv.includes('--repair');
 
+  const scanIdx = process.argv.indexOf('--from-scan');
+  const fromScan = scanIdx !== -1;
+  const scanPath = fromScan
+    ? (process.argv[scanIdx + 1] && !process.argv[scanIdx + 1].startsWith('--')
+      ? process.argv[scanIdx + 1]
+      : join(ROOT, 'data', 'daily-scans', `${new Date().toISOString().slice(0, 10)}.results.json`))
+    : null;
+  if (fromScan && !existsSync(scanPath)) {
+    console.error(`Error: scan results not found: ${scanPath}`);
+    process.exit(1);
+  }
+
   if (!existsSync(PORTALS)) { console.error('Error: portals.yml not found.'); process.exit(1); }
 
   const text = readFileSync(PORTALS, 'utf-8');
@@ -305,7 +384,8 @@ async function main() {
   const existingNames = new Set(existing.map(c => normalizeName(c.name)));
   const existingUrls = new Set(existing.map(c => String(c.careers_url || '').replace(/\/+$/, '').toLowerCase()));
 
-  const rows = loadSourceRows().filter(r => r.careers_url && String(r.careers_url).startsWith('http'));
+  const rows = (fromScan ? loadScanRows(scanPath) : loadSourceRows())
+    .filter(r => r.careers_url && String(r.careers_url).startsWith('http'));
 
   const added = [];
   const skippedExisting = [];
@@ -328,7 +408,8 @@ async function main() {
 
   let outText = text;
   if (added.length > 0 && !dryRun) {
-    const block = added.map(buildEntry).join('\n') + '\n';
+    // Blank line between entries — the file separates every block that way.
+    const block = added.map(r => (r.entryBuilder === 'scan' ? buildScanEntry(r) : buildEntry(r))).join('\n\n') + '\n';
     const lines = text.split('\n');
     const end = findListEnd(lines);
     let insertAt = end;

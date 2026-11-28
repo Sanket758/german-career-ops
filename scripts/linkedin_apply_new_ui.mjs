@@ -282,7 +282,10 @@ function answerFor(question, kind, options = []) {
 
   // ---- language proficiency ----
   if (/english|englisch|inglês|inglese|engels/.test(q)) return pick([FACTS.english, 'C1', 'Fluent', 'Advanced', 'Verhandlungssicher', 'Professional', 'Fluente', 'Avançado', 'Volledig professioneel', 'Professioneel werkzaam', 'Proficiência profissional plena', 'Proficiência profissional total', 'Professionele werkvaardigheid']) || 'Fluent';
-  if (/german|deutsch/.test(q)) return pick([FACTS.german, 'B1', 'Limited working proficiency', 'Conversational', 'Grundkenntnisse', 'Mittelstufe', 'Gut']);
+  // German CEFR numeric scale (A1=1 … B1=3 … C2=7). B1 is a profile fact.
+  if (/german|deutsch/i.test(q) && /(?:gers|cefr|a1\s*=\s*1|a2\s*=\s*2|stufe|level|1\s*[-–]\s*7|scale)/i.test(q)) return String(USER_ANSWERS.german_cefr ?? 3);
+  if (/german|deutsch/.test(q)) return pick([FACTS.german, 'B1', 'Limited working proficiency', 'Conversational', 'Grundkenntnisse', 'Mittelstufe', 'Gut', '3'])
+    || (opts.length && /none|keine|no/i.test(opts[0]) ? 'Conversational' : 'Limited working proficiency');
   if (/japanese|japanisch/.test(q)) return pick(['None', 'No', 'Nein', 'Keine', 'Beginner', 'Elementary']) || 'No';
   if (/portuguese|portugiesisch/i.test(q)) return pick(['None', 'No', 'Nein', 'Keine', 'Beginner', 'Elementary', 'Nenhum', 'Noções básicas']) || 'None';
   if (/spanish|spanisch/i.test(q)) return pick(['None', 'No', 'Nein', 'Keine', 'Beginner', 'Elementary']) || 'None';

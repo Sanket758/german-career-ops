@@ -50,28 +50,23 @@ For every item with status `selected`:
    `**Score:** N/5` header (next number = max existing + 1).
 4. Score < `min-score` → do not draft a package; report as SKIP.
 
-## 2. Cover letter → humanize with the skill → lint
+## 2. Cover letter → local de-AI pass → lint
 
 Write the **letter body only** (no `#` title, no metadata) to
-`data/workflow-runs/<id>/letter-<item>.body.md`. Then load the
-**`humanize-browser` skill** (OpenCode skill, not a shell command) and follow it
-to rewrite that body through the real Chrome window. Do **not** call
-`humanize.mjs` from the orchestrator; the orchestrator has no `humanize` phase.
+`data/workflow-runs/<id>/letter-<item>.body.md`. **No external humanizer:**
+humanizeai.pro, the `humanize-browser` skill and `humanize.mjs` are removed from
+this workflow (user decision 2026-11-27). The agent writes the body directly in
+plain, native prose and does a local de-AI pass: short sentences, specific
+evidence from `cv.md`, no filler or corporate-speak, at most two story sentences.
 
-After the skill returns the rewritten text:
+Then:
 
 1. Reassemble the letter at `output/cover-letter-<company>-<date>.md`:
    `# Cover Letter — <company>`, `**Position:**`, `**Company:**`, `**Location:**`,
-   `**Date:** YYYY-MM-DD`, `**Language:**`, `**Subject:**`, `---`, humanized body,
-   then `<!-- humanized: YYYY-MM-DD -->`.
+   `**Date:** YYYY-MM-DD`, `**Language:**`, `**Subject:**`, `---`, de-AI'd body,
+   then `<!-- hand-written-approved: YYYY-MM-DD -->`.
 2. Run `node scripts/lint-style-guide.mjs output/cover-letter-<...>.md --cv=cv.md --tag`.
-3. Only then call `record` with `--letter-md=<that file>`.
-
-A Cloudflare **403** from the skill marks the item BLOCKED — do **not** retry
-headless, replay cookies, or solve Turnstile. Tell the user they can clear the
-challenge in their own browser and re-run, or explicitly accept a hand-written
-de-AI pass. For an approved hand-written pass, include
-`<!-- hand-written-approved -->` in the letter and use `record --hand-written-approved`.
+3. Only then call `record` with `--letter-md=<that file> --hand-written-approved`.
 
 Letters default to English (the renderer contract). For a German JD, write the
 letter in German and pass `--lang=de` to `record`; the renderer supports German

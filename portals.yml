@@ -2910,6 +2910,79 @@ tracked_companies:
     notes: "Not a German company, but the strongest technical fit in the whole 37-company set: Genesis AI builds Genesis World, a multi-physics simulation engine + GPU path-traced renderer 'powering the next generation of robotics and embodied AI' — the same domain as Sanket's Webots/ROS2/Nav2 simulation work. 72 openings on Ashby: Bay Area 31, Paris 25, London 15, Remote 1, Germany 0. The London roles (allowed relocation target per profile.yml) include Genesis-World Core Simulation Engine Engineer, Robot Learning, Foundation Models, Training/AI Infrastructure, Simulation Infrastructure, ML Compiler. Paris roles are dropped by the location filter; the one 'Remote' role is a senior asset-pipeline role, not a fit. 2026-10-21 sweep."
     priority: tier3
     enabled: true
+  - name: Isar Aerospace
+    careers_url: https://job-boards.eu.greenhouse.io/isaraerospace
+    api: https://boards-api.greenhouse.io/v1/boards/isaraerospace/jobs
+    notes: "Promoted from startupmap.one scan 2026-11-26 (ats:greenhouse, series c)."
+    priority: tier2
+    enabled: true
+
+  - name: eleQtron
+    careers_url: https://eleqtron.recruitee.com
+    notes: "Promoted from startupmap.one scan 2026-11-26 (ats:recruitee, series a)."
+    priority: tier2
+    enabled: true
+
+  - name: Reonic
+    careers_url: https://jobs.ashbyhq.com/reonic
+    notes: "Promoted from startupmap.one scan 2026-11-26 (ats:ashby, series a)."
+    priority: tier2
+    enabled: true
+
+  - name: Cloover
+    careers_url: https://cloover.jobs.personio.com
+    notes: "Promoted from startupmap.one scan 2026-11-26 (ats:personio, series a)."
+    priority: tier2
+    enabled: true
+
+  - name: Stark
+    careers_url: https://job-boards.eu.greenhouse.io/skdse
+    api: https://boards-api.greenhouse.io/v1/boards/skdse/jobs
+    notes: "Promoted from startupmap.one scan 2026-11-26 (ats:greenhouse, series b)."
+    priority: tier2
+    enabled: true
+
+  - name: Universal Quantum Deutschland
+    careers_url: https://apply.workable.com/universalquantum
+    notes: "Promoted from startupmap.one scan 2026-11-26 (ats:workable, series a)."
+    priority: tier2
+    enabled: true
+
+  - name: Bliq
+    careers_url: https://bliq.jobs.personio.com
+    notes: "Promoted from startupmap.one scan 2026-11-26 (ats:personio, series a)."
+    priority: tier2
+    enabled: true
+
+  - name: CoCrafter
+    careers_url: https://join.com/companies/cocrafter
+    notes: "Promoted from startupmap.one scan 2026-11-26 (seed)."
+    priority: tier2
+    enabled: true
+
+  - name: kausable
+    careers_url: https://join.com/companies/kausableai
+    notes: "Promoted from startupmap.one scan 2026-11-26 (seed)."
+    priority: tier2
+    enabled: true
+
+  - name: Omnisent
+    careers_url: https://join.com/companies/omnisent
+    notes: "Promoted from startupmap.one scan 2026-11-26 (pre seed)."
+    priority: tier2
+    enabled: true
+
+  - name: Sunhat
+    careers_url: https://sunhat.jobs.personio.com
+    notes: "Promoted from startupmap.one scan 2026-11-26 (ats:personio, series a)."
+    priority: tier2
+    enabled: true
+
+  - name: Vestlane
+    careers_url: https://join.com/companies/vestlane
+    notes: "Promoted from startupmap.one scan 2026-11-26 (pre seed)."
+    priority: tier2
+    enabled: true
 
 
 

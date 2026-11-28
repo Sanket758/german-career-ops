@@ -106,8 +106,8 @@ export function allocateIds(max, count) {
 }
 
 /** Conventional, distinct artifact paths for one candidate. */
-export function artifactNames(company, date) {
-  const slug = slugify(company);
+export function artifactNames(company, date, discriminator) {
+  const slug = slugify(company) + (discriminator ? `-${discriminator}` : '');
   return {
     cvPdf: `output/cv-${slug}-${date}.pdf`,
     letterMd: `output/cover-letter-${slug}-${date}.md`,

@@ -20,7 +20,8 @@ gelten ausschließlich die kanonischen Regeln:
    umgekehrt chronologisch. Tech-CVs ohne Foto; für Mittelstand/Finanzwesen optional.
 2. **Anschreiben** — genau 1 DIN-A4-Seite, eigene Datei, in der Sprache der
    Stellenanzeige, mit Visus-Status und JD→Proof-Point-Mapping. Vor dem PDF-Rendern
-   mit dem `humanize-browser`-Skill humanisieren und mit
+   vom Agenten lokal sprachlich glätten (kein humanizeai.pro, kein
+   `humanize-browser`-Skill) und mit
    `node scripts/lint-style-guide.mjs ... --cv=cv.md --tag` prüfen
    (`modes/workflow.md:53-78`).
 3. **Zeugnisse** — nur auf Nachfrage bzw. wenn im Portal gefordert.

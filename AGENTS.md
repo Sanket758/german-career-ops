@@ -112,31 +112,28 @@ Playwright is installed locally within the `.career-ops-env` virtual environment
 
 Resume PDFs are built with `bash build_resume.sh` after the user creates their own resume YAML data, or through an explicitly configured external source.
 
-## Application Packages — separate PDFs, humanized prose
+## Application Packages — separate PDFs, locally de-AI'd prose
 
-Rules the user set on 2026-10-30. Both are standing instructions, not per-request preferences.
+Rules the user set on 2026-10-30, updated 2026-11-27: **humanizeai.pro is removed
+from the workflow.** Do not load `humanize-browser`, do not call `humanize.mjs`,
+do not visit humanizeai.pro, and do not use any external rewriting service.
 
 1. **Never merge the CV and the cover letter into one `pkg-*.pdf`.** Deliver two
    separate files: `output/cv-<company>-<date>.pdf` and
    `output/cover-letter-<company>-<date>.pdf`. (The old
    `generate-application-package.mjs` merge step is legacy; do not reuse it.)
-2. **Run every paragraph/bullet of generated candidate-facing prose through the
-   humanizer before rendering.** Use the **`humanize-browser` skill** (loaded as
-   an OpenCode skill), not a direct `humanize.mjs` shell call and not an
-   orchestrator phase. The workflow `/career-ops workflow` has no `humanize`
-   phase: the agent humanizes the body with the skill, reassembles the metadata
-   header + `<!-- humanized: YYYY-MM-DD -->`, then calls `record`.
+2. **The agent writes candidate-facing prose directly, in plain native English
+   (or German for a German JD), then does a local de-AI pass.** No orchestrator
+   `humanize` phase and no external site. Short sentences, specific evidence,
+   no filler, no corporate-speak; at most two story sentences per letter.
+   Reassemble the metadata header and add
+   `<!-- hand-written-approved: YYYY-MM-DD -->`, then call `record` with
+   `--hand-written-approved`.
 
-   Then re-lint and re-render: the rewritten text must still pass
-   `node scripts/lint-style-guide.mjs` (banned phrases, numerals traceable to
-   `cv.md`, current header date) before it becomes a PDF.
-
-   The site is Cloudflare-fronted and **can return `403 Attention Required`**,
-   including on plain requests from this machine (seen 2026-10-30). That is not a
-   harness bug and must not be worked around: no headless attempts, no cookie or
-   Turnstile replay. When blocked, stop and tell the user — either they clear the
-   challenge in their own browser, or they accept a hand-written de-AI pass
-   instead.
+   The letter must still pass
+   `node scripts/lint-style-guide.mjs output/cover-letter-<...>.md --cv=cv.md --tag`
+   (banned phrases, numerals traceable to `cv.md`, current header date) before it
+   becomes a PDF.
 
 ## Code RED Status
 
@@ -158,6 +155,29 @@ New-roles line and real runs write `data/daily-scans/<date>.results.json`.
 **Never reconstruct URLs by matching titles** — that produced false apply links.
 Workflow triage discards URL-less items immediately. Posting age is a scoring
 factor (`freshness`: ≤7d +0.3, ≤30d +0.1, ≤90d −0.3, >90d −1.0).
+
+## Discovery source — startupmap.one (2026-11-26)
+`scripts/lib/startupmap.mjs` reads startupmap.one's unauthenticated `/api/jobs`
+(~16.5k roles, ~3k tagged Germany) and feeds it through the same
+`planScan`/digest/pipeline path as a career page. Opt out with
+`--no-startupmap`; run it alone with `--source startupmap`. Payloads cache in
+`data/cache/startupmap/` (`cache_hours`, `--refresh`). The source records a
+`scrape_method` per row (`ats:ashby`, `ats:greenhouse`, `ats:personio`, `httpx`,
+`playwright`); rows with no method and URLs shared by several titles are
+dropped — those are careers landing pages, not postings. `boardRoot()` derives
+a startup's careers URL from its posting host, so any digest row can be promoted
+straight into `tracked_companies`.
+
+## JD fetch — scan rows carry no body (2026-11-26)
+The aggregator indexes titles and links only, so scoring must not start from
+`results.json` alone. `npm run jds:fetch` (`scripts/fetch-jds.mjs`) reads a
+daily-scan results file and writes `data/job-descriptions/<Company>_<Title>_<date>.md`
+with the archive's YAML frontmatter plus the resolved body. `scripts/lib/jd-fetch.mjs`
+prefers the ATS description field (greenhouse/ashby/workable APIs), then the page's
+schema.org `JobPosting` JSON-LD, then `<main>` text; greenhouse `content` arrives
+HTML-escaped and is decoded first. `--score` adds a deterministic pre-score and
+writes `<date>-scores.json`. Files under `MIN_USEFUL_CHARS` (800) are flagged weak —
+those are application forms or JS-only pages, and scoring them is low-confidence.
 
 ## Historical reports (2026-11-26 flush)
 Reports, generated packages and daily scans dated before 2026-11-26 were moved

@@ -462,9 +462,15 @@ async function cmdPdf(o) {
   const variants = existsSync(variantDir)
     ? readdirSync(variantDir).filter((f) => f.toLowerCase().endsWith('.pdf')).map((f) => join(variantDir, f))
     : [];
+  const companyCounts = new Map();
+  for (const item of workOrder.items.filter((i) => ['drafted', 'pdf-ready'].includes(i.status))) {
+    const key = item.company || 'unknown';
+    companyCounts.set(key, (companyCounts.get(key) || 0) + 1);
+  }
 
   for (const item of targets) {
-    const names = artifactNames(item.company || 'unknown', manifest.date);
+    const key = item.company || 'unknown';
+    const names = artifactNames(key, manifest.date, companyCounts.get(key) > 1 ? item.id : undefined);
     const cvSource = item.cvSourceOverride
       ? String(item.cvSourceOverride)
       : selectCvVariant(item.role, variants).path;
@@ -575,8 +581,10 @@ async function cmdReadiness(o) {
   }
 
   // Stage one TSV per candidate that passed everything except tracker checks.
+  // Facts start pessimistic: new-verify-errors is a placeholder until the dry
+  // run completes, so it cannot be used to decide whether to stage a row.
   const mergeable = readiness.filter((r) => r.verdict === 'READY'
-    || (r.reasons.length > 0 && r.reasons.every((x) => x === 'tracker-not-merged')));
+    || (r.reasons.length > 0 && r.reasons.every((x) => x === 'tracker-not-merged' || x === 'new-verify-errors')));
   let mergeCode = null;
   let verifyDelta = { ok: true, reason: 'no rows staged' };
   let unexpectedChanges = 0;
