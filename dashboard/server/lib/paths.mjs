@@ -15,7 +15,8 @@ const __dirname = path.dirname(__filename);
 export const PROJECT_ROOT = path.resolve(__dirname, '..', '..', '..');
 
 export const DIR = {
-  reports: path.join(PROJECT_ROOT, 'reports'),
+  // Overridable so tests can add a report without touching the real corpus.
+  reports: process.env.DASHBOARD_REPORTS_DIR || path.join(PROJECT_ROOT, 'reports'),
   output: path.join(PROJECT_ROOT, 'output'),
   jobDescriptions: path.join(PROJECT_ROOT, 'data', 'job-descriptions'),
   dailyScans: path.join(PROJECT_ROOT, 'data', 'daily-scans'),

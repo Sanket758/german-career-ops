@@ -9,6 +9,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { DIR, FILE } from './paths.mjs';
+import { invalidatePostings } from './postings.mjs';
 import {
   appendApplication,
   readApplications,
@@ -101,6 +102,7 @@ export function setPostingStatus(posting, rawStatus, options = {}) {
 
   if (existing) {
     updateApplication(FILE.applications, existing.id, { status: rawStatus, notes });
+    invalidatePostings();
     return { id: existing.id, created: false };
   }
 
@@ -115,6 +117,7 @@ export function setPostingStatus(posting, rawStatus, options = {}) {
     notes,
     job_url: posting.url || '',
   });
+  invalidatePostings();
   return { id, created: true };
 }
 
@@ -129,6 +132,7 @@ export function setPostingNotes(posting, notes) {
   const existing = findRow(posting, rows);
   if (existing) {
     updateApplication(FILE.applications, existing.id, { notes: String(notes ?? '') });
+    invalidatePostings();
     return { id: existing.id, created: false };
   }
 
@@ -143,6 +147,7 @@ export function setPostingNotes(posting, notes) {
     notes: String(notes ?? ''),
     job_url: posting.url || '',
   });
+  invalidatePostings();
   return { id, created: true };
 }
 
@@ -205,6 +210,7 @@ export function setPostingPdf(posting, pdfRelative) {
   const existing = findRow(posting, rows);
   if (!existing) return null;
   updateApplication(FILE.applications, existing.id, { pdf: String(pdfRelative) });
+  invalidatePostings();
   return existing.id;
 }
 

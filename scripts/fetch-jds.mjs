@@ -58,12 +58,17 @@ function uniquePath(dir, base, ext) {
   return path;
 }
 
+/** List the archive once; the pool calls findExisting for every row. */
+export function existingJdFiles(dir) {
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir).filter((name) => name.endsWith('.md')).sort();
+}
+
 /** Best-existing JD for a URL, so a re-run does not re-download. */
-function findExisting(dir, base) {
-  if (!existsSync(dir)) return null;
+export function findExisting(names, base) {
   const prefix = `${base}.md`.replace('.md', '');
-  const hit = readdirSync(dir).find((f) => f.startsWith(prefix) && f.endsWith('.md'));
-  return hit ? join(dir, hit) : null;
+  const hit = names.find((name) => name.startsWith(prefix) && name.endsWith('.md'));
+  return hit || null;
 }
 
 async function pool(items, concurrency, worker) {
@@ -101,6 +106,7 @@ async function main() {
     process.exit(2);
   }
   mkdirSync(outDir, { recursive: true });
+  const existingFiles = existingJdFiles(outDir);
 
   const raw = JSON.parse(readFileSync(resultsPath, 'utf-8'));
   const all = Array.isArray(raw) ? raw : Object.values(raw || {});
@@ -124,9 +130,12 @@ async function main() {
     const company = String(row.company || '').trim();
     const base = `${slug(company)}_${slug(title)}_${date}`;
 
-    const existing = force ? null : findExisting(outDir, base);
-    if (existing) {
-      return { company, title, url: row.url, file: existing, chars: null, method: 'cached', status: 'exists' };
+    const hit = force ? null : findExisting(existingFiles, base);
+    if (hit) {
+      return {
+        company, title, url: row.url, file: join(outDir, hit),
+        chars: null, method: 'cached', status: 'exists',
+      };
     }
 
     const jd = await fetchJd(row.url);
@@ -208,4 +217,6 @@ async function main() {
   process.exit(written.length + cached.length > 0 ? 0 : 1);
 }
 
-main().catch((e) => { console.error('Fatal:', e.message); process.exit(1); });
+if (import.meta.url === `file://${process.argv[1]}`) {
+  main().catch((e) => { console.error('Fatal:', e.message); process.exit(1); });
+}

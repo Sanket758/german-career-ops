@@ -12,6 +12,7 @@
  */
 
 import { planScan } from '../scripts/lib/scan-plan.mjs';
+import { collectPageHtml } from '../scripts/scan.mjs';
 
 let fail = 0;
 function check(ok, label, detail) {
@@ -187,6 +188,37 @@ const job = (over = {}) => ({
   check(r.accepted.length === 0 && r.rejected[0]?.reason === 'dup',
     'already-seen LinkedIn jobId is rejected as dup',
     `accepted=${r.accepted.length} reason=${r.rejected[0]?.reason}`);
+}
+
+// 17. HTML collection is pooled and never hammers the same host twice
+{
+  let active = 0;
+  let maxActive = 0;
+  let hostOverlap = false;
+  const hosts = new Set();
+  const fetcher = async (url, name) => {
+    const host = new URL(url).host;
+    if (hosts.has(host)) hostOverlap = true;
+    hosts.add(host);
+    active += 1;
+    maxActive = Math.max(maxActive, active);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    active -= 1;
+    hosts.delete(host);
+    return { jobs: [{ title: `${name} Engineer`, url: `${url}/job/1` }], error: '' };
+  };
+  const targets = Array.from({ length: 12 }, (_, index) => ({
+    name: `Co${index}`,
+    careers_url: `https://host${index % 3}.example.com/careers`,
+  }));
+  const results = await collectPageHtml(targets, { poolSize: 6, fetcher });
+  check(maxActive <= 6, 'HTML fetch never exceeds the pool size', `max=${maxActive}`);
+  check(!hostOverlap, 'a host is never fetched twice in parallel');
+  check(
+    results.length === 12 && results.every((row) => row.method === 'html' && row.jobs.length === 1),
+    'results keep input order and carry the fetched jobs',
+    `rows=${results.length}`,
+  );
 }
 
 console.log(fail === 0 ? '\nAll cases pass' : `\n${fail} FAILURES`);

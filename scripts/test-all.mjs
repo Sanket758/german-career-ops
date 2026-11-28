@@ -11,7 +11,8 @@
  *   node test-all.mjs --quick   # Skip dashboard build (faster)
  */
 
-import { execSync } from 'child_process';
+import { execSync, execFile } from 'child_process';
+import { promisify } from 'util';
 import { readFileSync, existsSync, readdirSync, mkdtempSync, writeFileSync, rmSync } from 'fs';
 import { join, dirname, resolve } from 'path';
 import { fileURLToPath, pathToFileURL } from 'url';
@@ -40,6 +41,31 @@ function run(cmd, opts = {}) {
   }
 }
 
+const execFileAsync = promisify(execFile);
+
+/** Syntax checks are read-only, so they are the only checks safe to pool. */
+async function checkSyntax(files, concurrency = 4) {
+  const results = new Array(files.length);
+  let next = 0;
+  await Promise.all(
+    Array.from({ length: Math.min(concurrency, files.length) }, async () => {
+      while (next < files.length) {
+        const index = next++;
+        try {
+          await execFileAsync(process.execPath, ['--check', files[index]], {
+            cwd: SCRIPTS_DIR,
+            timeout: 30000,
+          });
+          results[index] = true;
+        } catch {
+          results[index] = false;
+        }
+      }
+    }),
+  );
+  return results;
+}
+
 function fileExists(path) { return existsSync(join(ROOT, path)); }
 function readFile(path) { return readFileSync(join(ROOT, path), 'utf-8'); }
 
@@ -50,14 +76,14 @@ console.log('\n🧪 career-ops test suite\n');
 console.log('1. Syntax checks');
 
 const mjsFiles = readdirSync(SCRIPTS_DIR).filter(f => f.endsWith('.mjs'));
-for (const f of mjsFiles) {
-  const result = run(`node --check ${f}`);
-  if (result !== null) {
+const syntaxResults = await checkSyntax(mjsFiles);
+mjsFiles.forEach((f, index) => {
+  if (syntaxResults[index]) {
     pass(`${f} syntax OK`);
   } else {
     fail(`${f} has syntax errors`);
   }
-}
+});
 
 // ── 2. SCRIPT EXECUTION ─────────────────────────────────────────
 

@@ -16,7 +16,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DIR, FILE, relativeToProject } from './paths.mjs';
 import { loadReports, scoreBand } from './reports.mjs';
-import { getLiveness, livenessAgeDays as ageOfLiveness, readLiveness } from './liveness.mjs';
+import {
+  getLiveness,
+  LIVENESS_FILE,
+  livenessAgeDays as ageOfLiveness,
+  readLiveness,
+} from './liveness.mjs';
 import { readApplications } from '../../../scripts/lib/tracker-store.mjs';
 import {
   normalizeCompany,
@@ -26,6 +31,12 @@ import {
 
 const DAY_MS = 86_400_000;
 const TODAY = () => new Date().toISOString().slice(0, 10);
+
+// The join re-reads four directories and the tracker on every request. Keep
+// the assembled value briefly; the fingerprint catches external edits and the
+// invalidation hook catches writes made through this process.
+const CACHE_TTL_MS = 1500;
+let postingsCache = null;
 
 /** Lowercase alphanumeric identity used for file and company matching. */
 export function slugify(value) {
@@ -270,11 +281,69 @@ function buildMeta(postings, scans) {
   };
 }
 
+function dirFingerprint(dir) {
+  if (!fs.existsSync(dir)) return '';
+  return fs
+    .readdirSync(dir)
+    .sort()
+    .map((name) => {
+      try {
+        const stat = fs.statSync(path.join(dir, name));
+        return `${name}:${stat.mtimeMs}:${stat.size}`;
+      } catch {
+        return `${name}:missing`;
+      }
+    })
+    .join('|');
+}
+
+function fileFingerprint(file) {
+  try {
+    const stat = fs.statSync(file);
+    return `${stat.mtimeMs}:${stat.size}`;
+  } catch {
+    return '';
+  }
+}
+
+function sourceFingerprint() {
+  return JSON.stringify({
+    reports: dirFingerprint(DIR.reports),
+    scans: dirFingerprint(DIR.dailyScans),
+    jds: dirFingerprint(DIR.jobDescriptions),
+    output: dirFingerprint(DIR.output),
+    tracker: fileFingerprint(FILE.applications),
+    profile: fileFingerprint(FILE.profile),
+    liveness: fileFingerprint(LIVENESS_FILE),
+  });
+}
+
+/** Drop the assembled-postings cache after a known write. */
+export function invalidatePostings() {
+  postingsCache = null;
+}
+
 /**
  * Build every posting the dashboard knows about, ordered by score.
+ * Cached for CACHE_TTL_MS while its source fingerprint is unchanged.
  * @returns {{postings: object[], meta: object}}
  */
 export function buildPostings() {
+  const fingerprint = sourceFingerprint();
+  const now = Date.now();
+  if (
+    postingsCache &&
+    postingsCache.fingerprint === fingerprint &&
+    now - postingsCache.at < CACHE_TTL_MS
+  ) {
+    return postingsCache.value;
+  }
+  const value = buildPostingsUncached();
+  postingsCache = { fingerprint, at: now, value };
+  return value;
+}
+
+function buildPostingsUncached() {
   const reports = loadReports();
   const trackerRows = fs.existsSync(FILE.applications)
     ? readApplications(FILE.applications)

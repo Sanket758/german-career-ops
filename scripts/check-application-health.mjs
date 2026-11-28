@@ -221,6 +221,37 @@ function extractHighScoreApps(filePath) {
   return apps;
 }
 
+/**
+ * Bounded pool for plain-HTTP checks. A per-host chain keeps the delay local to
+ * that host instead of paying 500ms after every URL in the whole batch.
+ */
+export async function checkUrls(urls, { concurrency = 4, worker = checkURL, delayMs = 500 } = {}) {
+  const out = new Array(urls.length);
+  let next = 0;
+  const hostQueues = new Map();
+
+  await Promise.all(
+    Array.from({ length: Math.min(concurrency, urls.length) }, async () => {
+      while (true) {
+        const index = next++;
+        if (index >= urls.length) return;
+        const url = urls[index];
+        let host = url;
+        try { host = new URL(url).host; } catch { /* non-URL input */ }
+        const previous = hostQueues.get(host) || Promise.resolve();
+        const task = previous.then(async () => {
+          const result = await worker(url);
+          if (delayMs) await new Promise((resolve) => setTimeout(resolve, delayMs));
+          return result;
+        });
+        hostQueues.set(host, task.catch(() => {}));
+        out[index] = await task;
+      }
+    }),
+  );
+  return out;
+}
+
 // Main
 async function main() {
   let urls = [];
@@ -242,14 +273,10 @@ async function main() {
   
   console.log('\nChecking application health...\n');
   
-  const results = [];
-  for (let i = 0; i < urls.length; i++) {
-    const url = urls[i];
-    process.stdout.write(`[${i+1}/${urls.length}] ${url}... `);
-    
-    const result = await checkURL(url);
-    results.push(result);
-    
+  const results = await checkUrls(urls);
+  for (let i = 0; i < results.length; i++) {
+    const result = results[i];
+    console.log(`[${i + 1}/${urls.length}] ${urls[i]}... `);
     if (result.accessible && !result.expired) {
       console.log('✅ LIVE');
     } else if (result.expired) {
@@ -257,9 +284,6 @@ async function main() {
     } else {
       console.log(`❌ ${result.error || `HTTP ${result.status}`}`);
     }
-    
-    // Small delay to be respectful
-    await new Promise(r => setTimeout(r, 500));
   }
   
   // Summary
@@ -288,4 +312,4 @@ async function main() {
   console.log(`\n📄 Full report saved to: ${reportPath}`);
 }
 
-main();
+if (import.meta.url === `file://${process.argv[1]}`) main();

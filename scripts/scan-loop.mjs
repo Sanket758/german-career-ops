@@ -37,7 +37,14 @@ function timestamp() {
   return new Date().toISOString();
 }
 
+let scanning = false;
+
 function runScan() {
+  if (scanning) {
+    console.log(`[${timestamp()}] scan-loop: previous scan still running, skipping`);
+    return Promise.resolve(null);
+  }
+  scanning = true;
   return new Promise((resolve) => {
     console.log(`[${timestamp()}] scan-loop: starting scan.mjs`);
     const child = spawn('node', ['scan.mjs'], {
@@ -45,15 +52,30 @@ function runScan() {
       stdio: 'inherit',
     });
 
-    child.on('close', (code) => {
+    const finish = (code) => {
+      scanning = false;
       if (code === 0) {
         console.log(`[${timestamp()}] scan-loop: scan completed`);
       } else {
         console.error(`[${timestamp()}] scan-loop: scan exited with code ${code}`);
       }
       resolve(code);
+    };
+    child.on('error', (err) => {
+      console.error(`[${timestamp()}] scan-loop: could not start scan: ${err.message}`);
+      finish(1);
     });
+    child.on('close', finish);
   });
+}
+
+/** Wait after each run instead of ticking a fixed interval: no overlap ever. */
+export async function scheduleLoop(run, intervalMs, isStopped = () => false) {
+  while (!isStopped()) {
+    await new Promise((resolve) => setTimeout(resolve, intervalMs));
+    if (isStopped()) break;
+    await run();
+  }
 }
 
 async function main() {
@@ -62,11 +84,13 @@ async function main() {
   if (once) return;
 
   const intervalMs = intervalMinutes * 60 * 1000;
-  console.log(`[${timestamp()}] scan-loop: next scan every ${intervalMinutes} minutes`);
-  setInterval(runScan, intervalMs);
+  console.log(`[${timestamp()}] scan-loop: next scan in ${intervalMinutes} minutes`);
+  await scheduleLoop(runScan, intervalMs);
 }
 
-main().catch((err) => {
-  console.error(`scan-loop failed: ${err.message}`);
-  process.exit(1);
-});
+if (import.meta.url === `file://${process.argv[1]}`) {
+  main().catch((err) => {
+    console.error(`scan-loop failed: ${err.message}`);
+    process.exit(1);
+  });
+}

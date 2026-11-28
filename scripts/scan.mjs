@@ -256,6 +256,42 @@ async function tryHtml(url, companyName) {
   }
 }
 
+/**
+ * HTML-only collection for companies without an ATS provider. Pure HTTP, so it
+ * can run in a bounded pool; Playwright fallback stays serial in main().
+ * A per-host chain keeps the pool from hammering one careers domain.
+ */
+export async function collectPageHtml(targets, { poolSize = 6, fetcher = tryHtml } = {}) {
+  const out = new Array(targets.length);
+  let next = 0;
+  const hostQueues = new Map();
+
+  await Promise.all(
+    Array.from({ length: Math.min(poolSize, targets.length) }, async () => {
+      while (true) {
+        const idx = next++;
+        if (idx >= targets.length) return;
+        const company = targets[idx];
+        const url = company.careers_url;
+        if (!url) {
+          out[idx] = { jobs: [], status: 'skipped', error: 'no careers_url', method: 'none' };
+          continue;
+        }
+        let host = url;
+        try { host = new URL(url).host; } catch { /* non-URL careers value */ }
+        const previous = hostQueues.get(host) || Promise.resolve();
+        const pending = previous.then(() => fetcher(url, company.name));
+        hostQueues.set(host, pending.catch(() => {}));
+        const html = await pending;
+        out[idx] = html.jobs.length
+          ? { ...html, status: 'ok', method: 'html', error: '' }
+          : { jobs: [], status: 'no_roles', error: '', method: 'none' };
+      }
+    }),
+  );
+  return out;
+}
+
 async function tryBrowser(url, companyName, session) {
   try {
     const jobs = await extractJobsWithBrowser(url, companyName, session);
@@ -334,8 +370,7 @@ export async function main() {
     (providerFor(c) ? apiTargets : pageTargets).push(c);
   }
 
-  const processCompany = async (company) => {
-    const res = await collectCompanyJobs(company, browserSession);
+  const recordCompany = (company, res) => {
     totalFound += res.jobs.length;
     if (res.status === 'error') {
       errors.push({ company: company.name, error: res.error });
@@ -365,6 +400,10 @@ export async function main() {
     });
   };
 
+  const processCompany = async (company) => {
+    recordCompany(company, await collectCompanyJobs(company, browserSession));
+  };
+
   // Parallel pass: companies with an API provider.
   let i = 0;
   await Promise.all(Array.from({ length: Math.min(CONCURRENCY, apiTargets.length) }, async () => {
@@ -375,9 +414,21 @@ export async function main() {
     }
   }));
 
-  // Sequential pass: HTML and browser rendering.
-  for (const company of pageTargets) {
-    await processCompany(company);
+  // HTML pass: pure HTTP runs in a bounded pool. Only the browser fallback
+  // stays serial, because the repo rule is one Playwright session at a time.
+  const htmlResults = await collectPageHtml(pageTargets, { poolSize: 6 });
+  for (let index = 0; index < pageTargets.length; index += 1) {
+    const company = pageTargets[index];
+    let res = htmlResults[index];
+    if (!res.jobs.length && browserSession) {
+      const browser = await tryBrowser(company.careers_url, company.name, browserSession);
+      if (browser.jobs.length) {
+        res = { ...browser, status: 'ok', method: 'browser', error: '' };
+      } else if (browser.error) {
+        res = { jobs: [], status: 'error', error: browser.error, method: 'none' };
+      }
+    }
+    recordCompany(company, res);
   }
 
   // ── startupmap.one (discovery source) ───────────────────────────────
