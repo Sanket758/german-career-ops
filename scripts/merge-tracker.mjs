@@ -247,7 +247,10 @@ for (const file of tsvFiles) {
     // Check if this report number already exists
     duplicate = existingApps.find(app => {
       const existingReportNum = extractReportNum(app.report);
-      return existingReportNum === reportNum;
+      // Report numbers are recycled after an archive flush, so a bare number
+      // match can point at an unrelated company's archived report.
+      return existingReportNum === reportNum
+        && normalizeCompany(app.company) === normalizeCompany(addition.company);
     });
   }
 

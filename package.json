@@ -17,6 +17,7 @@
     "scan:loop": "node scripts/scan-loop.mjs",
     "workflow": "node scripts/workflow-orchestrator.mjs",
     "score:jd": "node scripts/score-jd.mjs",
+    "jds:fetch": "node scripts/fetch-jds.mjs",
     "dashboard": "npm --prefix dashboard run dev:all",
     "dashboard:build": "npm --prefix dashboard run build",
     "github:inventory": "node scripts/create-github-inventory.mjs",

@@ -70,6 +70,8 @@ const ENGLISH_WORDS = [
 const NUMBER_RE = /\d+(?:[.,]\d+)*(?:%|pp)?/g;
 
 const VERSION_TAG_RE = /style_guide_version\s*:\s*\S+/i;
+// Approval markers are metadata too — their date digits are not CV claims.
+const APPROVAL_TAG_RE = /<!--\s*(?:humanized|hand-written-approved)[^>]*-->/i;
 
 // ─── HTML text extraction ────────────────────────────────────────────────────
 
@@ -124,7 +126,7 @@ function checkBannedPhrases(text) {
 function extractNumerals(text, cvHtmlMode = false) {
   // Exclude the version-tag line from scanning — its date digits are metadata,
   // not content, and would otherwise trip the verbatim check on re-lint.
-  let cleaned = text.replace(VERSION_TAG_RE, ' ');
+  let cleaned = text.replace(VERSION_TAG_RE, ' ').replace(APPROVAL_TAG_RE, ' ');
   if (cvHtmlMode) {
     // CV dates are format transforms of cv.md month-year ranges (e.g. 10.2021
     // vs "Oct 2021"). Strip DD.MM.YYYY then MM.YYYY tokens before extraction so

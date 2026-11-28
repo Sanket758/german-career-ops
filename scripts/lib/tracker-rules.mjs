@@ -162,6 +162,27 @@ export function normalizeCompany(name) {
  * @param {string} b
  * @returns {boolean}
  */
+/**
+ * Stricter role identity for a known company: exact normalized titles and
+ * containment count, then fall back to the word-overlap matcher. Without this,
+ * a short title such as "ML Engineer" (only one word longer than 3 chars)
+ * never matches itself and triage creates a duplicate tracker row.
+ * @param {string} a
+ * @param {string} b
+ * @returns {boolean}
+ */
+export function roleMatches(a, b) {
+  const normalize = (s) => String(s ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const left = normalize(a);
+  const right = normalize(b);
+  if (!left || !right) return false;
+  if (left === right) return true;
+  if (left.length >= 6 && right.length >= 6 && (left.includes(right) || right.includes(left))) {
+    return true;
+  }
+  return roleFuzzyMatch(a, b);
+}
+
 export function roleFuzzyMatch(a, b) {
   const strip = (s) => String(s ?? '')
     .toLowerCase()

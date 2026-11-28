@@ -29,6 +29,7 @@ import {
   parseScore,
   normalizeCompany,
   roleFuzzyMatch,
+  roleMatches,
   extractReportNum,
   extractLinkedInJobId,
 } from './lib/tracker-rules.mjs';
@@ -231,6 +232,9 @@ test('tracker-rules canonicalisation, aliases and helpers', () => {
   assert.equal(parseScore('**4.4/5**'), 4.4);
   assert.equal(normalizeCompany('A/B GmbH!'), 'abgmbh');
   assert.equal(roleFuzzyMatch('Senior AI Engineer (m/w/d)', 'Senior AI Engineer, Python'), true);
+  assert.equal(roleMatches('ML Engineer', 'ML Engineer'), true);
+  assert.equal(roleMatches('CV Engineer', 'CV Engineer (m/f/d)'), true);
+  assert.equal(roleMatches('ML Engineer', 'Data Engineer'), false);
   assert.equal(extractReportNum('[42](reports/42.md)'), 42);
   assert.equal(extractLinkedInJobId('Easy Apply; jobId=12345'), '12345');
 });

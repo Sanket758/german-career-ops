@@ -53,8 +53,8 @@ the browser instance is shared and 2+ agents must never use it in parallel.
    requirement table, or the advisory `triageScore`
 7. **Report**: save as `reports/{next}-<company>-<date>.md` with `**Score:** N/5`
 8. **PDFs**: two separate files — `output/cv-<company>-<date>.pdf` and
-   `output/cover-letter-<company>-<date>.pdf`. Cover-letter bodies are humanized
-   with the `humanize-browser` skill and linted before rendering. CVs come from the
+   `output/cover-letter-<company>-<date>.pdf`. Cover-letter bodies get a local
+   de-AI pass by the agent (no humanizeai.pro) and are linted before rendering. CVs come from the
    configured v6 ATS-gated variants; never merge them with the letter
 9. **Track**: write a 9-column TSV to `batch/tracker-additions/`, then run the
    integrity order (`verify → normalize → dedup → merge → verify`). Never hand-edit
