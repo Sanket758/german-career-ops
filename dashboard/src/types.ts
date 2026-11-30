@@ -127,7 +127,6 @@ export interface PrescoreRow {
 export interface DuplicateReport {
   reportNumber: number;
   reportFile: string;
-  reportPath: string;
   date: string;
   score: number | null;
 }

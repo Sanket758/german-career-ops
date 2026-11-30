@@ -61,6 +61,7 @@ env/
 !.env.example
 .envrc
 token.json
+.dashboard-token
 credentials.json
 *.pem
 *.key

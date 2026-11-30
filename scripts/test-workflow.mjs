@@ -197,12 +197,30 @@ test('buildTsvRow, finalizeLine and evaluateReadiness', () => {
   assert.ok(blocked.reasons.includes('prose-not-approved'));
 });
 
-test('job fingerprint ignores query strings, fragments and trailing slashes', () => {
+test('job fingerprint ignores tracking params, fragments and trailing slashes', () => {
   const a = jobFingerprint({ url: 'https://Example.com/job/42?utm=x#top', company: 'Acme', role: 'AI Engineer' });
   const b = jobFingerprint({ url: 'https://example.com/job/42/', company: 'Acme', role: 'AI Engineer' });
   const c = jobFingerprint({ url: 'https://example.com/job/43', company: 'Acme', role: 'AI Engineer' });
   assert.equal(a, b);
   assert.notEqual(a, c);
+});
+
+test('identity-bearing query params keep distinct postings distinct', () => {
+  // Greenhouse: the gh_jid is the only identity in the URL.
+  const gh1 = jobFingerprint({ url: 'https://boards.greenhouse.io/wayve/jobs?gh_jid=8431005002' });
+  const gh2 = jobFingerprint({ url: 'https://boards.greenhouse.io/wayve/jobs?gh_jid=8644800002' });
+  assert.notEqual(gh1, gh2, 'two gh_jid values must never collapse');
+  // SuccessFactors: career_job_req_id is the only identity; noise params exist too.
+  const sf1 = jobFingerprint({ url: 'https://career5.successfactors.eu/career?company=fraunhofer&career_job_req_id=84000&lang=en' });
+  const sf2 = jobFingerprint({ url: 'https://career5.successfactors.eu/career?career_job_req_id=84001&company=fraunhofer' });
+  assert.notEqual(sf1, sf2);
+  // Param order must not matter for the same job.
+  const sf3 = jobFingerprint({ url: 'https://career5.successfactors.eu/career?company=fraunhofer&career_job_req_id=84000' });
+  assert.equal(sf1, sf3);
+  // Display-only params are still noise.
+  const soft1 = jobFingerprint({ url: 'https://x.softgarden.io/job/68211261?jobDbPVId=288232031&l=de' });
+  const soft2 = jobFingerprint({ url: 'https://x.softgarden.io/job/68211261?jobDbPVId=288232031' });
+  assert.equal(soft1, soft2);
 });
 
 test('evaluated fingerprint index is built from reports', () => {
@@ -213,6 +231,6 @@ test('evaluated fingerprint index is built from reports', () => {
     'utf8',
   );
   const keys = evaluatedFingerprints(dir);
-  assert.equal(keys.has(jobFingerprint({ url: 'https://example.com/job/42/?a=1' })), true);
+  assert.equal(keys.has(jobFingerprint({ url: 'https://example.com/job/42/?utm_source=digest' })), true);
   assert.equal(keys.has(jobFingerprint({ url: 'https://example.com/job/43' })), false);
 });
