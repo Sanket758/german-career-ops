@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type FocusEvent } from 'react';
 import { AlertTriangle, Check, Copy, RefreshCw, X } from 'lucide-react';
 import type { Job } from '../types';
 import { cancelJob, fetchJob } from '../lib/api';
@@ -40,16 +40,21 @@ export default function JobMonitor({
   onFinished,
   onDismiss,
   onToast,
+  autoDismissMs = 5000,
 }: {
   jobId: string;
   onFinished: (job: Job) => void;
   onDismiss: () => void;
   onToast: (message: string, tone?: 'info' | 'ok' | 'error') => void;
+  autoDismissMs?: number;
 }) {
   const [job, setJob] = useState<Job | null>(null);
   const [error, setError] = useState('');
   const [showLogs, setShowLogs] = useState(false);
+  const [hold, setHold] = useState(false);
   const finishedFor = useRef<string | null>(null);
+  const onDismissRef = useRef(onDismiss);
+  onDismissRef.current = onDismiss;
 
   useEffect(() => {
     let cancelled = false;
@@ -86,9 +91,27 @@ export default function JobMonitor({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [jobId, onFinished]);
 
+  // A completed job is a transient confirmation, not a permanent panel.
+  // Failures and cancellations stay put: they need the user's attention.
+  // Hover or keyboard focus pauses the countdown so logs stay readable.
+  useEffect(() => {
+    if (!job || job.status !== 'succeeded' || hold) return;
+    const timer = window.setTimeout(() => onDismissRef.current(), autoDismissMs);
+    return () => window.clearTimeout(timer);
+  }, [job?.id, job?.status, hold, autoDismissMs]);
+
+  const pauseOnHover = {
+    onMouseEnter: () => setHold(true),
+    onMouseLeave: () => setHold(false),
+    onFocus: () => setHold(true),
+    onBlur: (event: FocusEvent<HTMLDivElement>) => {
+      if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setHold(false);
+    },
+  };
+
   if (!job) {
     return (
-      <div className="jobmon" role="status" aria-live="polite">
+      <div className="jobmon" role="status" aria-live="polite" {...pauseOnHover}>
         <div className="jobmon__head">
           <RefreshCw size={14} className="spin" />
           <b>Starting job…</b>
@@ -132,7 +155,7 @@ export default function JobMonitor({
     job.status === 'failed' ? 'jobmon--error' : job.status === 'succeeded' ? 'jobmon--ok' : '';
 
   return (
-    <div className={`jobmon ${tone}`} role="status" aria-live="polite">
+    <div className={`jobmon ${tone}`} role="status" aria-live="polite" {...pauseOnHover}>
       <div className="jobmon__head">
         {job.status === 'failed' ? (
           <AlertTriangle size={14} color="#e5566f" />

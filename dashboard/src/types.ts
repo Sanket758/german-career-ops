@@ -124,12 +124,21 @@ export interface PrescoreRow {
   evidence: string;
 }
 
+export interface DuplicateReport {
+  reportNumber: number;
+  reportFile: string;
+  reportPath: string;
+  date: string;
+  score: number | null;
+}
+
 export interface Posting {
   id: string;
   origin: 'report' | 'scan' | 'tracker';
   reportNumber: number | null;
   reportFile: string;
   reportPath: string;
+  duplicateReports: DuplicateReport[];
   company: string;
   role: string;
   score: number | null;

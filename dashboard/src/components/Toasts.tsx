@@ -28,7 +28,7 @@ export function useToasts() {
       const timer = window.setTimeout(() => {
         setItems((current) => current.filter((item) => item.id !== id));
         timers.current.delete(id);
-      }, 4200);
+      }, 5000);
       timers.current.set(id, timer);
     },
     [],
