@@ -262,17 +262,26 @@ npm run dashboard:build      # production bundle; then node dashboard/server/api
 
 Use the `vqa` CLI (`~/.local/bin/vqa`) for every screenshot/image review. Do
 **not** use local vision models or vision QA subagents: they make the user's
-laptop too hot. `vqa` calls the Gemini REST API with `GEMINI_API_KEY`.
+laptop too hot. `vqa` supports two hosted providers with the same JSON output:
 
 ```bash
-vqa --pretty <image> "<specific question>"     # human-readable JSON
-vqa <image> "<question>"                       # structured JSON (default)
-vqa <img1> <img2> "<comparison question>"      # multi-image
+vqa --pretty <image> "<specific question>"          # Gemini (default)
+vqa --provider nim --pretty <image> "<question>"    # NVIDIA NIM fallback
+vqa --nim <image> "<question>"                      # shortcut
+vqa <img1> <img2> "<comparison question>"           # multi-image
 ```
+
+Gemini uses `GEMINI_API_KEY`; NIM uses `NVIDIA_API_KEY` (or
+`NVIDIA_NIM_API_KEY`) with `nvidia/nemotron-3.5-super-vl-120b-a12b` via
+`https://integrate.api.nvidia.com/v1/chat/completions`. Keys are read from the
+environment and never printed. As of 2026-11-28 the Gemini key returned
+`401 ACCOUNT_STATE_INVALID`, so prefer `--provider nim` until it is replaced.
 
 Capture screenshots with Playwright first, then pass the file path to `vqa`.
 Ask a specific question (layout, clipping, alignment, contrast, fidelity);
-don't ask it to "check everything".
+don't ask it to "check everything". Triage any flagged defect with DOM evidence
+(`scrollWidth` vs `clientWidth`, bounding boxes vs the fixed rail) before
+changing code — screenshot framing can create false positives.
 
 ## MCP Servers
 - startupjobs.de (German DeepTech startup jobs): configured in `.mcp.json`, `.cursor/mcp.json`, and `opencode.json` (endpoint `https://mcp.startupjobs.de/sse`). See `startupjobs.md` for tools and usage.

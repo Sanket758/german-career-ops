@@ -28,6 +28,7 @@ import {
   parseScore,
   roleMatches,
 } from '../../../scripts/lib/tracker-rules.mjs';
+import { jobFingerprint } from '../../../scripts/lib/jd-fingerprint.mjs';
 
 const DAY_MS = 86_400_000;
 const TODAY = () => new Date().toISOString().slice(0, 10);
@@ -353,15 +354,42 @@ function buildPostingsUncached() {
   const outputFiles = loadOutputFiles();
   const livenessStore = readLiveness();
 
+  // Several reports can describe the same posting. Keep one canonical row so
+  // the queue never shows two scores for one job. Older reports stay attached
+  // as alternates and the row with a tracker entry wins over the newest.
+  const groups = new Map();
+  for (const report of reports) {
+    const key = jobFingerprint(report);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(report);
+  }
+  const canonicalReports = [...groups.values()].map((group) => {
+    const canonical = group.find((report) => trackerRows.some(
+      (row) => normalizeUrl(row.job_url) === normalizeUrl(report.url),
+    )) || group[0]; // loadReports() is newest-first
+    return {
+      ...canonical,
+      duplicateReports: group
+        .filter((report) => report !== canonical)
+        .map((report) => ({
+          reportNumber: report.number,
+          reportFile: report.filename,
+          reportPath: report.reportPath,
+          date: report.date,
+          score: report.score,
+        })),
+    };
+  });
+
   const postings = [];
   const claimed = new Set();
   // Join keys are computed once instead of re-normalising every URL inside
   // the nested loops below (that was O(postings × scan rows)).
   const fileKeys = new Map(outputFiles.map((file) => [file, slugify(file.filename)]));
-  const reportUrls = new Set(reports.map((report) => normalizeUrl(report.url)).filter(Boolean));
+  const reportUrls = new Set(canonicalReports.map((report) => normalizeUrl(report.url)).filter(Boolean));
   const postingUrls = new Set();
 
-  for (const report of reports) {
+  for (const report of canonicalReports) {
     const scan = scanRows.get(normalizeUrl(report.url)) || {};
     const score = scores.get(normalizeUrl(report.url));
     const trackerRow = findTrackerRow(report, trackerRows, claimed);
@@ -385,6 +413,7 @@ function buildPostingsUncached() {
       reportNumber: report.number,
       reportFile: report.filename,
       reportPath: report.reportPath,
+      duplicateReports: report.duplicateReports || [],
       company: report.company,
       role: report.role,
       score: report.score,
@@ -441,6 +470,7 @@ function buildPostingsUncached() {
       reportNumber: null,
       reportFile: '',
       reportPath: '',
+      duplicateReports: [],
       company: score.company,
       role: score.title,
       score: null,
@@ -494,6 +524,7 @@ function buildPostingsUncached() {
       reportNumber: null,
       reportFile: '',
       reportPath: '',
+      duplicateReports: [],
       company: row.company || '(company missing)',
       role: row.role || '(role missing)',
       score: score > 0 ? score : null,

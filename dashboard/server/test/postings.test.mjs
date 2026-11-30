@@ -22,6 +22,39 @@ test('repeated reads reuse the assembled postings until invalidated', () => {
   assert.deepEqual(third.postings, first.postings, 'rebuild is deterministic');
 });
 
+test('duplicate reports for one posting collapse into one row', () => {
+  fs.writeFileSync(
+    path.join(tmp, '900-dupco-2026-11-26.md'),
+    [
+      '# Evaluation: DupCo — AI Engineer',
+      '**Score:** 4.0 / 5',
+      '**Date:** 2026-11-26',
+      '**URL:** https://example.com/jobs/dup-co',
+      '',
+    ].join('\n'),
+    'utf8',
+  );
+  fs.writeFileSync(
+    path.join(tmp, '901-dupco-2026-11-30.md'),
+    [
+      '# Evaluation: DupCo — AI Engineer',
+      '**Score:** 3.5 / 5',
+      '**Date:** 2026-11-30',
+      '**URL:** https://example.com/jobs/dup-co?utm_source=scan',
+      '',
+    ].join('\n'),
+    'utf8',
+  );
+
+  invalidatePostings();
+  const matches = buildPostings().postings.filter((posting) => posting.company === 'DupCo');
+  assert.equal(matches.length, 1, 'one URL must produce one posting');
+  assert.equal(matches[0].reportNumber, 901, 'the newest evaluation is canonical');
+  assert.equal(matches[0].score, 3.5);
+  assert.equal(matches[0].duplicateReports.length, 1);
+  assert.equal(matches[0].duplicateReports[0].reportNumber, 900);
+});
+
 test('a new report appears on the next build through the source fingerprint', () => {
   const before = buildPostings();
   assert.equal(before.postings.some((posting) => posting.id === 'r999'), false);

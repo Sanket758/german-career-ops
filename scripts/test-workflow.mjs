@@ -1,7 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { jobFingerprint, evaluatedFingerprints } from './lib/jd-fingerprint.mjs';
 import {
   slugify,
   parseInbox,
@@ -193,4 +195,24 @@ test('buildTsvRow, finalizeLine and evaluateReadiness', () => {
   assert.equal(blocked.verdict, 'BLOCKED');
   assert.ok(blocked.reasons.includes('score-below-3'));
   assert.ok(blocked.reasons.includes('prose-not-approved'));
+});
+
+test('job fingerprint ignores query strings, fragments and trailing slashes', () => {
+  const a = jobFingerprint({ url: 'https://Example.com/job/42?utm=x#top', company: 'Acme', role: 'AI Engineer' });
+  const b = jobFingerprint({ url: 'https://example.com/job/42/', company: 'Acme', role: 'AI Engineer' });
+  const c = jobFingerprint({ url: 'https://example.com/job/43', company: 'Acme', role: 'AI Engineer' });
+  assert.equal(a, b);
+  assert.notEqual(a, c);
+});
+
+test('evaluated fingerprint index is built from reports', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'jd-fingerprint-'));
+  writeFileSync(
+    join(dir, '001-acme-2026-11-26.md'),
+    '# Evaluation: Acme — AI Engineer\n**URL:** https://example.com/job/42\n',
+    'utf8',
+  );
+  const keys = evaluatedFingerprints(dir);
+  assert.equal(keys.has(jobFingerprint({ url: 'https://example.com/job/42/?a=1' })), true);
+  assert.equal(keys.has(jobFingerprint({ url: 'https://example.com/job/43' })), false);
 });

@@ -177,11 +177,9 @@ export default function App() {
         return left - right || b.sortScore - a.sortScore;
       }
       if (sort === 'company') return a.company.localeCompare(b.company);
-      // A holistic score always outranks a deterministic pre-score: an
-      // unevaluated role should never sit above one the analyst has read.
-      const aEvaluated = a.score !== null ? 1 : 0;
-      const bEvaluated = b.score !== null ? 1 : 0;
-      return bEvaluated - aEvaluated || b.sortScore - a.sortScore || a.company.localeCompare(b.company);
+      // Sort by the number the row actually shows, whether it is a holistic
+      // score or a deterministic pre-score (both are labelled in the UI).
+      return b.sortScore - a.sortScore || a.company.localeCompare(b.company);
     });
   }, [queueUniverse, tab, query, sort]);
 

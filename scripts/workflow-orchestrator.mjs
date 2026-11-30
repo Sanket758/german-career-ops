@@ -41,6 +41,7 @@ import {
   finalizeLine,
   evaluateReadiness,
 } from './lib/workflow-core.mjs';
+import { jobFingerprint, evaluatedFingerprints } from './lib/jd-fingerprint.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const RUNS_DIR = join(ROOT, 'data', 'workflow-runs');
@@ -270,6 +271,7 @@ async function cmdTriage(o) {
   const processed = new Set(inbox.filter((i) => i.state === 'processed').map((i) => i.url));
   const apps = readFileSync(join(ROOT, 'data', 'applications.md'), 'utf8');
   const knownUrls = new Set([...apps.matchAll(/https?:\/\/\S+/g)].map((m) => m[0]));
+  const evaluated = evaluatedFingerprints(join(ROOT, 'reports'));
   const trackerMax = Math.max(0, ...parseTrackerRows(apps).map((r) => r.num));
 
   const items = [];
@@ -284,7 +286,21 @@ async function cmdTriage(o) {
       });
       continue;
     }
-    if (processed.has(row.url) || knownUrls.has(row.url)) continue;
+    // A posting that already has a report (or a tracker row) must not be
+    // scored again — the fingerprint ignores query strings and trailing
+    // slashes, so re-scans of the same URL are skipped deterministically.
+    const fingerprint = jobFingerprint(row);
+    const alreadyEvaluated = evaluated.has(fingerprint);
+    const alreadyTracked = processed.has(row.url) || knownUrls.has(row.url);
+    if (alreadyEvaluated || alreadyTracked) {
+      items.push({
+        id: items.length + 1,
+        url: row.url, company: row.company, role: row.role, note: row.note, raw: row.raw,
+        fit: { status: 'skip', reason: alreadyEvaluated ? 'already-evaluated' : 'already-tracked' },
+        liveness: null, status: 'skip', reasons: [alreadyEvaluated ? 'already-evaluated' : 'already-tracked'],
+      });
+      continue;
+    }
     const expiredNote = /expired|no longer available|position has been filled/i.test(row.note);
     const seniority = classifySeniority(row.role);
     const fit = expiredNote

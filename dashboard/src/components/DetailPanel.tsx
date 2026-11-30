@@ -375,6 +375,15 @@ export default function DetailPanel({
             <span>{docLabel} — {posting.reportFile || posting.jdPath.split('/').pop()}</span>
             {docOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
           </button>
+          {posting.duplicateReports?.length ? (
+            <p className="drawer__note">
+              {posting.duplicateReports.length} earlier evaluation
+              {posting.duplicateReports.length === 1 ? '' : 's'} of the same posting:{' '}
+              {posting.duplicateReports
+                .map((report) => `#${String(report.reportNumber).padStart(3, '0')} · ${report.score ?? '—'}/5 · ${report.date}`)
+                .join(' · ')}
+            </p>
+          ) : null}
           {docOpen ? (
             docLoading ? (
               <p className="drawer__empty">Loading…</p>
