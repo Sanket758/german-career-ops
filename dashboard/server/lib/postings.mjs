@@ -374,7 +374,6 @@ function buildPostingsUncached() {
         .map((report) => ({
           reportNumber: report.number,
           reportFile: report.filename,
-          reportPath: report.reportPath,
           date: report.date,
           score: report.score,
         })),
