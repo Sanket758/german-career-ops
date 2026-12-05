@@ -18,8 +18,9 @@ export const DIR = {
   // Overridable so tests can add a report without touching the real corpus.
   reports: process.env.DASHBOARD_REPORTS_DIR || path.join(PROJECT_ROOT, 'reports'),
   output: path.join(PROJECT_ROOT, 'output'),
-  jobDescriptions: path.join(PROJECT_ROOT, 'data', 'job-descriptions'),
-  dailyScans: path.join(PROJECT_ROOT, 'data', 'daily-scans'),
+  jobDescriptions:
+    process.env.DASHBOARD_JOB_DESCRIPTIONS_DIR || path.join(PROJECT_ROOT, 'data', 'job-descriptions'),
+  dailyScans: process.env.DASHBOARD_DAILY_SCANS_DIR || path.join(PROJECT_ROOT, 'data', 'daily-scans'),
   data: path.join(PROJECT_ROOT, 'data'),
   config: path.join(PROJECT_ROOT, 'config'),
   scripts: path.join(PROJECT_ROOT, 'scripts'),

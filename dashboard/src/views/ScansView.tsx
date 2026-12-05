@@ -46,7 +46,11 @@ export default function ScansView({ meta, postings, onToast, onJob }: Props) {
   }, []);
 
   const latest = data?.latestScan || meta.latestScan;
-  const waiting = postings.filter((posting) => posting.origin === 'scan');
+  // Same "still open" rule the queue's untriaged tab uses: a scan posting the
+  // user has already acted on is not waiting for anything.
+  const waiting = postings.filter(
+    (posting) => posting.origin === 'scan' && (!posting.status || posting.status === 'Evaluated'),
+  );
   const providers = latest ? Object.entries(latest.providers).sort((a, b) => b[1] - a[1]) : [];
   const providerMax = Math.max(1, ...providers.map(([, count]) => count));
 

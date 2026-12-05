@@ -231,6 +231,22 @@ function statusFromRow(row) {
   return row ? row.status : null;
 }
 
+/**
+ * Find the tracker row a scan posting owns. A scan posting carries no report
+ * file, so the posting URL is the only safe identity: company + role matching
+ * there would paste one job's status onto a different job at the same company
+ * (Clera lists several engineering roles). The URL is also what every writer
+ * — the dashboard, the LinkedIn bridge, merge-tracker — stores in `job_url`.
+ * @param {string} url
+ * @param {object[]} rows
+ * @param {Set<string>} claimed
+ */
+function findScanTrackerRow(url, rows, claimed) {
+  const key = normalizeUrl(url);
+  if (!key) return null;
+  return rows.find((row) => !claimed.has(row.id) && normalizeUrl(row.job_url) === key) || null;
+}
+
 function livenessFor(url, store) {
   const entry = getLiveness(url, store);
   return {
@@ -463,6 +479,21 @@ function buildPostingsUncached() {
     if (reportUrls.has(url) || postingUrls.has(url)) continue;
     const score = scores.get(url);
     if (!score) continue;
+    // Joining the tracker here is what makes triage on a scan posting stick:
+    // the status pill, notes and tracker row all survive a refresh, and the
+    // claimed row is not re-emitted as a duplicate tracker posting below.
+    const trackerRow = findScanTrackerRow(score.url || url, trackerRows, claimed);
+    if (trackerRow) claimed.add(trackerRow.id);
+
+    const files = filesForCompany(score.company, outputFiles, fileKeys);
+    if (trackerRow?.pdf && /\.pdf$/i.test(trackerRow.pdf)) {
+      for (const file of outputFiles) {
+        if (path.basename(file.path) === path.basename(trackerRow.pdf) && !files.includes(file)) {
+          files.push(file);
+        }
+      }
+    }
+
     postings.push({
       id: `s${shortHash(url || score.url || score.title)}`,
       origin: 'scan',
@@ -495,17 +526,17 @@ function buildPostingsUncached() {
       gaps: [],
       keywords: [],
       url: safeUrl(score.url || url),
-      pdf: '',
-      status: null,
-      trackerId: null,
-      notes: '',
-      appliedDate: null,
+      pdf: trackerRow?.pdf && trackerRow.pdf !== '❌' ? trackerRow.pdf : '',
+      status: statusFromRow(trackerRow),
+      trackerId: trackerRow?.id || null,
+      notes: trackerRow?.notes || '',
+      appliedDate: trackerRow?.date || null,
       ageDays: scan.ageDays,
       postedDate: scan.postedDate,
       provider: scan.provider,
       hasReport: false,
       jdPath: score.file ? relativeToProject(score.file) : '',
-      packageFiles: filesForCompany(score.company, outputFiles, fileKeys),
+      packageFiles: files,
       reportAvailable: false,
       jdAvailable: Boolean(score.file && fs.existsSync(score.file)),
       ...livenessFor(score.url || url, livenessStore),

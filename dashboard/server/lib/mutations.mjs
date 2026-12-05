@@ -38,6 +38,13 @@ function findRow(posting, rows) {
     const byUrl = rows.find((row) => normalizeUrl(row.job_url) === url);
     if (byUrl) return byUrl;
   }
+  // A scan posting is identified by its URL alone. The company + role
+  // fallback below matches two different jobs at the same company — Clera's
+  // "Software Engineer, Foundation" and "Software Engineer, Voice AI /
+  // Backend" overlap on "software" and "engineer" — and writing into that
+  // neighbour's row destroys the real job's status. A scan posting whose URL
+  // matches no row is a new job and must get its own row.
+  if (posting.origin === 'scan') return null;
   if (posting.reportFile) {
     const byFile = rows.find((row) => String(row.report || '').includes(posting.reportFile));
     if (byFile) return byFile;

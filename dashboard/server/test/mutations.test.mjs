@@ -115,6 +115,56 @@ test('bulk status updates every posting and reports a partial failure', () => {
   assert.throws(() => setPostingsStatus([one], 'Nope'), /not canonical/);
 });
 
+test('a scan posting never adopts a same-company fuzzy row', () => {
+  const scan = {
+    ...posting,
+    id: 's1dr4lfi',
+    origin: 'scan',
+    reportNumber: null,
+    reportFile: '',
+    company: 'Other Co',
+    role: 'Data Engineer II',
+    url: 'https://jobs.example.com/other-co/data-engineer-ii',
+    trackerId: null,
+  };
+  const result = setPostingStatus(scan, 'Discarded', { reason: 'No longer available' });
+  assert.equal(result.created, true);
+
+  const rows = readApplications(tracker).filter((row) => row.company === 'Other Co');
+  assert.equal(rows.length, 2, 'the scan job gets its own row; the neighbour is untouched');
+  const own = rows.find((row) => row.role === 'Data Engineer II');
+  assert.ok(own, 'the new row carries the scan posting role');
+  assert.equal(own.status, 'Discarded');
+  assert.equal(own.job_url, scan.url);
+  const neighbour = rows.find((row) => row.role === 'Data Engineer');
+  assert.equal(neighbour.status, 'Evaluated');
+  assert.equal(neighbour.notes, 'keep me');
+});
+
+test('a second triage on the same scan posting updates its own row', () => {
+  const scan = {
+    ...posting,
+    id: 's1dr4lfi',
+    origin: 'scan',
+    reportNumber: null,
+    reportFile: '',
+    company: 'Other Co',
+    role: 'Data Engineer II',
+    url: 'https://jobs.example.com/other-co/data-engineer-ii',
+    trackerId: null,
+  };
+  const before = readApplications(tracker).length;
+  const result = setPostingStatus(scan, 'Applied');
+  assert.equal(result.created, false);
+  assert.equal(readApplications(tracker).length, before);
+
+  const rows = readApplications(tracker).filter(
+    (row) => row.company === 'Other Co' && row.role === 'Data Engineer II',
+  );
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].status, 'Applied');
+});
+
 test('a package PDF only updates an existing tracker row', () => {
   const alpha = readApplications(tracker).find((row) => row.company === 'Alpha');
   assert.ok(alpha);

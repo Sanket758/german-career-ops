@@ -125,17 +125,84 @@ export function makeFitGates(portalsConfig = {}) {
 }
 
 /**
- * CODE RED junior/mid gate. portals.yml has no seniority negatives, so this
- * one rule lives here rather than as another config keyword list.
+ * The seniority gate. portals.yml has no seniority negatives, so this one rule
+ * lives here rather than as another config keyword list.
  * "Member of Technical Staff" is an IC title at some labs, not a staff grade.
  */
-export function classifySeniority(title) {
+const SENIOR_IC_TITLE = /\b(senior|sr\.?|staff)\b/i;
+
+/** A different job family (people management / org leadership), never an IC one. */
+const ORG_TITLE = /\b(lead|principal|director|manager|head\s+of|chief)\b/i;
+
+const MTS_TITLE = /\bmember\s+of\s+technical\s+staff\b/i;
+
+/** Paid full-time experience on record (config/profile.yml → master_profile). */
+const DEFAULT_CANDIDATE_YEARS = 4;
+
+/** True for the titles whose seniority the JD body may contradict. */
+export function isSeniorIcTitle(title) {
   const value = String(title || '');
-  if (/\bmember\s+of\s+technical\s+staff\b/i.test(value)) return { status: 'pass', reason: 'ic-title' };
-  if (/\b(senior|sr\.?|lead|principal|staff|director|manager|head\s+of|chief)\b/i.test(value)) {
-    return { status: 'skip', reason: 'seniority' };
+  return SENIOR_IC_TITLE.test(value) && !ORG_TITLE.test(value) && !MTS_TITLE.test(value);
+}
+
+/**
+ * Minimum years of professional experience a JD asks for, or null when it
+ * never states one. English and German phrasings both count; a range keeps
+ * its lower bound ("3-5 years" → 3).
+ * @param {string} jdText
+ * @returns {number|null}
+ */
+export function extractRequiredYears(jdText) {
+  const text = String(jdText || '');
+  if (!text.trim()) return null;
+  const lower = text.toLowerCase();
+  const mention = /(\d+)\s*(\+|–|—|-|bis|to\b)?\s*(\d+)?\s*(?:years?|yrs?|jahre)\b/g;
+  // A cue that the number is a *requirement*, not a passing mention of years:
+  // a "+", a quantifier before it ("at least", "mind."), or an
+  // experience word after it ("of experience", "Berufserfahrung").
+  const cueBefore =
+    /\b(?:at\s+least|minimum(?:\s+of)?|mindestens(?:\s+of)?|mind\.?|min\.?|more\s+than|über)\s*$/;
+  const cueAfter =
+    /^\s*(?:of\s+|in\s+|mit\s+|als\s+)?(?:(?:professional|relevant|hands[- ]on|commercial|work|industry|equivalent|solid)\s+){0,3}(?:berufserfahrung|experience|erfahrung)\b/;
+
+  let need = null;
+  for (const m of lower.matchAll(mention)) {
+    const bound = Number(m[1]);
+    const rangeEnd = m[3] ? Number(m[3]) : bound;
+    const low = Math.min(bound, rangeEnd);
+    const end = m.index + m[0].length;
+    const cued =
+      m[2] === '+' ||
+      cueBefore.test(lower.slice(Math.max(0, m.index - 40), m.index)) ||
+      cueAfter.test(lower.slice(end, end + 60));
+    if (!cued) continue;
+    need = need === null ? low : Math.min(need, low);
   }
-  return { status: 'pass', reason: 'junior-mid' };
+  return need;
+}
+
+/**
+ * CODE RED junior/mid gate, JD-aware. The title is only a signal: when the
+ * description asks for at most the candidate's years on record, a "Senior"
+ * title is a reachable mid-level posting and must not be skipped. Absent
+ * evidence is needs-review, never a silent skip.
+ * @param {string} title
+ * @param {string} [jdText] the resolved job description, when there is one
+ * @param {{candidateYears?: number}} [options]
+ * @returns {{status: 'pass'|'skip'|'needs-review', reason: string}}
+ */
+export function classifySeniority(title, jdText = '', options = {}) {
+  const candidateYears =
+    Number(options.candidateYears) > 0 ? Number(options.candidateYears) : DEFAULT_CANDIDATE_YEARS;
+  const value = String(title || '');
+  if (MTS_TITLE.test(value)) return { status: 'pass', reason: 'ic-title' };
+  if (ORG_TITLE.test(value)) return { status: 'skip', reason: 'seniority' };
+  if (!SENIOR_IC_TITLE.test(value)) return { status: 'pass', reason: 'junior-mid' };
+
+  const need = extractRequiredYears(jdText);
+  if (need === null) return { status: 'needs-review', reason: 'seniority-unverified' };
+  if (need <= candidateYears) return { status: 'pass', reason: `senior-title-${need}y-ask` };
+  return { status: 'skip', reason: 'seniority' };
 }
 
 /**
