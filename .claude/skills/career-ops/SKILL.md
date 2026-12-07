@@ -16,6 +16,12 @@ critical invariants (no auto-submit, no fake visa/German fluency, no mass
 applications). For a German-language JD also read `modes/de/_shared.md` after the
 English one; the German file keeps DACH vocabulary but delegates scoring to it.
 
+Portable, on-demand skills are canonical under `.agents/skills/`; Claude
+discovery entries under `.claude/skills/` point to those shared definitions.
+Use `target-market-research` for user-scoped, sourced market research,
+`german-cv-review` for Germany-focused CV feedback, and
+`linkedin-job-workflows` only when the user requests LinkedIn-specific help.
+
 ## Mode Routing
 
 Determine the mode from `{{mode}}`:
