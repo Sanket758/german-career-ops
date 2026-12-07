@@ -1,51 +1,16 @@
-# Security Policy
+# Security
 
-## Reporting a Vulnerability
+## Reporting a vulnerability
 
-**Do NOT open a public issue for security vulnerabilities.**
+Do not include credentials, personal data, or exploitable details in a public issue. Use the repository's private vulnerability reporting channel when available. If no private channel is configured, contact a maintainer privately before disclosing details.
 
-Instead, please email **hi@santifer.io** with:
+## Local data and credentials
 
-1. Description of the vulnerability
-2. Steps to reproduce
-3. Potential impact
-4. Suggested fix (if any)
-
-You will receive a response within 72 hours. We will work with you to understand and address the issue before any public disclosure.
+- Keep profiles, resumes, tracker data, reports, generated documents, and credentials out of commits.
+- Use provider login flows or environment variables for credentials; never paste tokens into source files or chat.
+- Review external service behavior before sending candidate or application data.
+- Treat browser profiles and authenticated sessions as sensitive.
 
 ## Scope
 
-Security issues in the following are in scope:
-
-- **Scripts** (`*.mjs`) — command injection, path traversal, SSRF
-- **Dashboard** (`dashboard/`) — any Go binary vulnerabilities
-- **Templates** (`templates/`) — XSS in generated HTML/PDF
-- **Configuration** — secrets exposure, unsafe defaults
-
-## Secret scanning in git hooks
-
-This machine uses `core.hooksPath=/home/sanket758/.git-hooks` (set in the
-user-level git config). Its `pre-commit` hook runs `secret-scan.py --staged`,
-which scans only **added lines in staged files** for API keys, tokens, private
-keys and credential assignments. A match exits non-zero and blocks the commit.
-The same rules are kept in `scripts/check_secrets.py`, which also supports
-`--pre-push`, `--range BASE HEAD` and `--files PATH...` for manual checks.
-
-Verified 2026-11-28: a staged fake GitHub token was blocked by both the repo
-checker and the global pre-commit hook. The documented escape hatch is
-`git commit --no-verify`; use it only for a confirmed false positive, after
-adding a narrow allowlist entry in the checker.
-
-This is a **machine-level** hook, not a tracked repo file. A fresh clone needs
-the same global `core.hooksPath` (or an equivalent hook) for the gate to apply.
-
-## Out of Scope
-
-- Issues in third-party dependencies (report upstream)
-- Issues requiring physical access to the user's machine
-- Social engineering attacks
-- career-ops is a local tool — there is no hosted service to attack
-
-## Disclosure Policy
-
-We follow coordinated disclosure. Once a fix is released, we will credit the reporter (unless they prefer anonymity) in the release notes.
+Security reports may cover scripts, the dashboard, generated documents, configuration parsing, dependency use, and secret handling. Include a minimal reproduction and impact description, with sensitive values removed.

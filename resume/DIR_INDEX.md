@@ -1,19 +1,13 @@
 # Resume Directory Index
 
-This directory contains the bundled single resume builder package for generating ATS-first CVs.
-
 | File / Directory | Description |
-|------------------|-------------|
-| `build_resume.sh` | Shell script invoking `build_resume.py` and `verify_resume.py`. |
-| `README.md` | Overview and build prerequisites for the resume builder. |
-| `src/build_resume.py` | ATS-first CV generator: builds PDF from `data/resume.yaml` with automatic font-ladder budget. |
-| `src/verify_resume.py` | Validates generated PDFs: page count, margin bounds, ATS extractability, and inventory coverage. |
-| `cv_rules/` | Emmanuel recruiter rule set (`emmanuel_rules.yml`, `check_cv.py`, `emmanuel_rules.md`). |
-| `data/manifest.yaml` | Document manifest specifying output filename (`resume.pdf`), colors, and budget limits. |
-| `data/resume.example.yaml` | Clean YAML starter template for user CV facts. |
-| `data/metrics_evidence.yaml` | Registered quantifiable metrics evidence registry. |
-| `data/README.md` | Guidance on user-owned resume data and metric registration. |
-| `pdfs/` | Output directory for built PDFs (gitignored). |
-| `previews/` | Output directory for page previews and overview image (gitignored). |
-| `tests/extracted/` | Raw text extractions of built PDFs for audit (gitignored). |
-
+|---|---|
+| `README.md` | Bundled resume builder setup and customization |
+| `build_resume.sh` | Root wrapper to build and verify a user-owned CV |
+| `src/build_resume.py` | PDF renderer driven by user resume data |
+| `src/verify_resume.py` | PDF extraction, layout, and content verification |
+| `cv_rules/german_cv_rules.yml` | Generic default German CV review policy |
+| `cv_rules/german_cv_rules.md` | Rule documentation and local override example |
+| `cv_rules/check_cv.py` | Configurable extracted-text checker |
+| `cv_rules/test_check_cv.py` | Focused rule configuration tests |
+| `data/` | User-owned resume facts and local rule overrides |

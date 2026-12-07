@@ -1,32 +1,28 @@
 # Bundled Resume Builder
 
-This directory contains the reusable resume renderer and verifier. It
-is included so a fresh clone can build resume artifacts without access to the
-author's private `Mission - Job` directory.
+This directory contains an optional CV renderer, verifier, and configurable German CV checker. The repository does not include candidate resume data.
 
-## Build
+## Prerequisites
+
+From the repository root, install the Python requirements and browser tooling used by the renderer:
+
+```bash
+python3 -m pip install -r requirements.txt
+npx playwright install chromium
+```
+
+The builder also uses Poppler utilities (`pdfinfo`, `pdftotext`, `pdffonts`, and `pdftoppm`). Set `CHROME_BIN` if Chromium is installed outside the expected path.
+
+## Add your data
+
+Create the user-owned `resume/data/resume.yaml` input expected by the renderer. The repository intentionally does not include candidate data or a completed resume YAML file. Keep resume facts, contact details, metric evidence, and generated PDFs private. Local German CV rule overrides belong in the ignored `resume/data/cv_rules.local.yaml` file. See [the CV rules guide](cv_rules/german_cv_rules.md).
+
+## Build and verify
 
 From the repository root:
 
 ```bash
-python3 -m pip install -r requirements.txt
-bash build_resume.sh
+bash resume/build_resume.sh
 ```
 
-The renderer needs a Chromium-compatible browser plus `pdfinfo`, `pdftotext`,
-`pdffonts`, and `pdftoppm` on `PATH`. Set `CHROME_BIN` when the browser is
-installed under a non-standard path. The repository's Nix shell provisions the
-Poppler and Python dependencies.
-
-The root wrapper uses an external project configured in
-`config/resume-source.yml` when that file exists. A fresh clone uses this
-bundled project instead.
-
-## Customize
-
-Edit the YAML files in `data/` and keep metrics registered in
-`data/metrics_evidence.yaml`. Generated PDFs, extracted text, and previews are
-ignored by Git unless intentionally added to a release.
-
-The repository does not include a candidate CV. Create the user-owned YAML data
-files described in `data/README.md` before building.
+The root wrapper may use a configured resume source. Without an override, it uses the bundled builder and expects local user data to exist.

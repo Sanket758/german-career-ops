@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""Check a generated CV against Emmanuel's recruiter rule set.
+"""Check extracted CV text against configurable German CV review rules.
 
 Works on extracted text, so it can be pointed at any CV layout:
 
-    python3 resume/cv_rules/check_cv.py --text tests/extracted/resume.txt --profile master
+    python3 resume/cv_rules/check_cv.py --text tests/extracted/resume.txt
 
 Optional:
     --metrics resume/data/metrics_evidence.yaml
+    --config resume/data/cv_rules.local.yaml
     --strict   treat MAJOR failures as fatal (default: blockers only)
 
 The script prints one line per rule group and exits non-zero when a fatal rule
@@ -23,7 +24,8 @@ from pathlib import Path
 
 import yaml
 
-RULES_PATH = Path(__file__).resolve().parent / "emmanuel_rules.yml"
+RULES_PATH = Path(__file__).resolve().parent / "german_cv_rules.yml"
+LOCAL_RULES_PATH = Path(__file__).resolve().parents[1] / "data" / "cv_rules.local.yaml"
 
 HEADINGS = [
     "PROFILE SUMMARY",
@@ -44,8 +46,24 @@ def normalize(text: str) -> str:
     return re.sub(r"\s+", " ", text).strip()
 
 
-def load_rules(path: Path = RULES_PATH) -> dict:
-    return yaml.safe_load(path.read_text(encoding="utf-8"))
+def merge_rules(base: dict, override: dict) -> dict:
+    """Recursively merge user settings while replacing scalar and list values."""
+    merged = dict(base)
+    for key, value in override.items():
+        if isinstance(value, dict) and isinstance(merged.get(key), dict):
+            merged[key] = merge_rules(merged[key], value)
+        else:
+            merged[key] = value
+    return merged
+
+
+def load_rules(path: Path = RULES_PATH, override_path: Path | None = None) -> dict:
+    rules = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    selected_override = override_path if override_path is not None else LOCAL_RULES_PATH
+    if selected_override.exists():
+        override = yaml.safe_load(selected_override.read_text(encoding="utf-8")) or {}
+        rules = merge_rules(rules, override)
+    return rules
 
 
 def split_sections(text: str) -> dict[str, str]:
@@ -129,7 +147,7 @@ def check_ats(result: Result, text: str, lines: list[str]) -> None:
     if not lines:
         result.fail("E-02", "no extractable text")
         return
-    if normalize(lines[0]) != rules["name"]:
+    if rules.get("name") and normalize(lines[0]) != rules["name"]:
         result.fail("E-02", f"first extracted line is {lines[0]!r}, expected the name")
     for token in rules["contact_tokens"]:
         if token not in flat:
@@ -171,7 +189,9 @@ def check_summary(result: Result, sections: dict[str, str]) -> None:
             "E-13",
             f"summary names {len(domains)} domain areas, expected {policy['min_domains']}",
         )
-    if not any(term.lower() in lower for term in policy["leadership"]):
+    if policy.get("require_leadership") and not any(
+        term.lower() in lower for term in policy.get("leadership", [])
+    ):
         result.fail("E-14", "summary has no leadership or cross-functional signal")
     metrics = metric_tokens(flat, result.rules["metric_regex"])
     if len(metrics) < policy["min_metrics"]:
@@ -204,7 +224,7 @@ def check_competencies(result: Result, text: str, profile: str, experience_and_p
         print(f"  + {group['label']}: {', '.join(hits[:4])}")
     required_count = len(profile_rules["required"])
     ratio = covered_in_bullets / required_count if required_count else 0
-    if ratio < 0.5:
+    if required_count and ratio < 0.5:
         result.fail(
             "E-22",
             f"only {covered_in_bullets}/{required_count} competencies appear in "
@@ -299,16 +319,17 @@ def check_metrics(result: Result, text: str, evidence_path: Path | None) -> None
 def check_german(result: Result, text: str) -> None:
     policy = result.rules["german"]
     flat = normalize(text)
-    if flat.count(policy["relocation_phrase"]) != 1:
+    if policy.get("relocation_phrase") and flat.count(policy["relocation_phrase"]) != 1:
         result.fail("E-52", f"relocation phrase appears {flat.count(policy['relocation_phrase'])} times")
-    if flat.count(policy["authorization_token"]) != 1:
-        result.fail("E-51", f"{policy['authorization_token']} appears {flat.count(policy['authorization_token'])} times")
+    if policy.get("authorization_token") and flat.count(policy["authorization_token"]) != 1:
+        token = policy["authorization_token"]
+        result.fail("E-51", f"{token} appears {flat.count(token)} times")
     missing_language = [
         token for token in policy.get("languages_tokens", []) if token not in flat
     ]
     if missing_language:
         result.fail("E-53", f"language token missing: {', '.join(missing_language)}")
-    if policy["grade_token"] not in flat:
+    if policy.get("grade_token") and policy["grade_token"] not in flat:
         result.warn("E-54", "German grade conversion missing")
 
 
@@ -350,14 +371,18 @@ def check_text(
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--text", required=True, type=Path)
-    parser.add_argument("--profile", default="ai_ml", choices=["ai_ml", "python_backend", "master"])
+    parser.add_argument("--profile", default="default", help="profile ID configured in the rules YAML")
     parser.add_argument("--metrics", type=Path, default=None)
+    parser.add_argument("--config", type=Path, default=None, help="user rules override YAML")
     parser.add_argument("--strict", action="store_true")
     args = parser.parse_args()
 
     text = args.text.read_text(encoding="utf-8")
-    result = check_text(text, args.profile, evidence_path=args.metrics)
-    result.summary(f"Emmanuel rules: {args.text.name} ({args.profile})")
+    rules = load_rules(override_path=args.config)
+    if args.profile not in rules.get("profiles", {}):
+        parser.error(f"profile {args.profile!r} is not defined in the loaded rules")
+    result = check_text(text, args.profile, rules=rules, evidence_path=args.metrics)
+    result.summary(f"German CV rules: {args.text.name} ({args.profile})")
 
     fatal = list(result.failures)
     if args.strict:

@@ -1,80 +1,40 @@
-# Setup Guide
+# Setup
 
-## Prerequisites
+## Requirements
 
-- [Claude Code](https://claude.ai/code) installed and configured
-- Node.js 18+ (for PDF generation and utility scripts)
-- (Optional) Go 1.21+ (for the dashboard TUI)
+- Node.js 18 or newer and npm
+- Playwright Chromium for browser-based workflows
+- Python 3 and the dependencies listed by the resume package when building a CV
 
-## Quick Start (5 steps)
-
-### 1. Clone and install
+## Install and validate
 
 ```bash
-git clone https://github.com/santifer/career-ops.git
-cd career-ops
 npm install
-npx playwright install chromium   # Required for PDF generation
+npx playwright install chromium
+npm run doctor
 ```
 
-### 2. Configure your profile
+## Create user configuration
 
 ```bash
 cp config/profile.example.yml config/profile.yml
-```
-
-Edit `config/profile.yml` with your personal details: name, email, target roles, narrative, proof points.
-
-### 3. Add your CV
-
-Create `cv.md` in the project root with your full CV in markdown format. This is the source of truth for all evaluations and PDFs.
-
-(Optional) Create `article-digest.md` with proof points from your portfolio projects/articles.
-
-### 4. Configure portals
-
-```bash
 cp templates/portals.example.yml portals.yml
 ```
 
-Edit `portals.yml`:
-- Update `title_filter.positive` with keywords matching your target roles
-- Add companies you want to track in `tracked_companies`
-- Customize `search_queries` for your preferred job boards
+Edit these local files with your own target roles, preferences, and sources. Configure a resume source from `config/resume-source.example.yml` if the workflow needs a CV artifact. Add your CV facts to the user-owned resume data files described in [the resume guide](../resume/README.md).
 
-### 5. Start using
+Keep identity, contact details, CV facts, metrics, job-search history, and generated files private. Do not commit them. See [Data Contract](DATA_CONTRACT.md) and [Security](SECURITY.md).
 
-Open Claude Code in this directory:
+## Run workflows
 
-```bash
-claude
-```
-
-Then paste a job offer URL or description. Career-ops will automatically evaluate it, generate a report, create a tailored PDF, and track it.
-
-## Available Commands
-
-| Action | How |
-|--------|-----|
-| Evaluate an offer | Paste a URL or JD text |
-| Search for offers | `/career-ops scan` |
-| Process pending URLs | `/career-ops pipeline` |
-| Generate a PDF | `/career-ops pdf` |
-| Batch evaluate | `/career-ops batch` |
-| Check tracker status | `/career-ops tracker` |
-| Fill application form | `/career-ops apply` |
-
-## Verify Setup
+Use `npm run` to list package commands. Common entrypoints include:
 
 ```bash
-node cv-sync-check.mjs      # Check configuration
-node verify-pipeline.mjs     # Check pipeline integrity
+npm run scan
+npm run jds:fetch -- --help
+npm run workflow -- --help
+npm run dashboard
+npm run verify
 ```
 
-## Build Dashboard (Optional)
-
-```bash
-cd dashboard
-go build -o career-dashboard .
-./career-dashboard --path ..  # Opens TUI pipeline viewer
-```
+A scan requires `portals.yml`; profile-aware evaluation requires `config/profile.yml`. Browser workflows may require a browser session or service credentials configured locally.

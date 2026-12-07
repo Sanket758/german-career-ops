@@ -1,0 +1,78 @@
+# Generic defaults for German CV review. Candidate-specific settings belong in
+# the ignored resume/data/cv_rules.local.yaml file.
+version: 1
+name: "German CV review rules"
+
+ats:
+  sections:
+    - "PROFILE SUMMARY"
+    - "CORE COMPETENCIES"
+    - "PROFESSIONAL EXPERIENCE"
+    - "PROJECTS"
+    - "TECHNICAL SKILLS"
+    - "EDUCATION"
+    - "LANGUAGES"
+  contact_tokens: []
+  name: ""
+
+summary:
+  min_words: 40
+  max_words: 120
+  min_projects: 0
+  min_domains: 0
+  min_metrics: 0
+  require_leadership: false
+  forbidden_phrases:
+    - "passionate"
+    - "hard-working"
+    - "hardworking"
+    - "results-driven"
+    - "team player"
+    - "detail-oriented"
+    - "fast learner"
+    - "self-starter"
+    - "think outside the box"
+  projects: []
+  domains: []
+  leadership: []
+
+competencies: {}
+profiles:
+  default:
+    required: []
+
+bullet:
+  min_chars: 60
+  max_chars: 360
+  min_tool_hits: 0
+  min_metric_ratio: 0
+  min_technique_ratio: 0
+  action_verbs:
+    - "Built"
+    - "Developed"
+    - "Designed"
+    - "Led"
+    - "Managed"
+    - "Implemented"
+    - "Improved"
+    - "Created"
+    - "Delivered"
+    - "Analyzed"
+    - "Automated"
+    - "Reduced"
+    - "Increased"
+    - "Supported"
+    - "Coordinated"
+  technique_terms: []
+  tool_terms: []
+
+metric_regex: "(\\d+(?:[.,]\\d+)?\\s?%|\\b\\d[\\d,]*(?:\\.\\d+)?\\s?LOC\\b|\\b\\d+(?:\\.\\d+)?\\s?(?:mAP|Hz|ms|cm)\\b|\\b\\d[\\d,.]*\\+|\\d+(?:\\.\\d+)?\\s?percentage points)"
+
+german:
+  relocation_phrase: ""
+  authorization_token: ""
+  languages_tokens: []
+  grade_token: ""
+  min_pages: 1
+  max_pages: 3
+  min_last_page_fill: 0.3

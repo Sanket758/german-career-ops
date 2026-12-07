@@ -10,7 +10,7 @@ Checks:
 - no em or en dashes
 - all text inside the printable column
 - no large blank band inside a page (visual gap detector)
-- Emmanuel profile, summary, competency, and bullet rules
+- Configurable German CV profile, summary, competency, and bullet rules
 
 Run from the repository resume package:
     python3 src/verify_resume.py
@@ -237,7 +237,7 @@ def check_pdf(cfg: dict, yaml_doc: dict, rules: dict) -> list[str]:
     for rule, message in result.failures:
         failures.append(f"{rule}: {message}")
     print(
-        f"  Emmanuel: {len(result.failures)} failures, {len(result.warnings)} warnings"
+        f"  German CV rules: {len(result.failures)} failures, {len(result.warnings)} warnings"
     )
     for rule, message in result.warnings:
         print(f"    ! {rule}: {message}")
