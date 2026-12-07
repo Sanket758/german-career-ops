@@ -1,0 +1,100 @@
+# Career-Ops Profile Configuration (template)
+# Copy this file to config/profile.yml and fill in your own details.
+# This is the single machine-readable source of truth for identity and gates.
+# Keep personal data out of modes/_shared.md; use modes/_profile.md for narrative.
+
+candidate:
+  full_name: "Jane Smith"
+  email: "jane@example.com"
+  phone: "+49 000 0000000"
+  location: "[City, country]"
+  linkedin: "linkedin.com/in/janesmith"
+  portfolio_url: ""
+  github: "github.com/janesmith"
+  twitter: ""
+
+target_roles:
+  # Tie-breaker for framing / North Star scoring — not a rank override.
+  # The ordered `primary` list below is the market execution order.
+  declared_primary: "[Your primary target role]"
+  declared_secondary:
+    - "[A related role]"
+  declared_avoid: []
+  primary:
+    - "[Your target role]"
+  archetypes:
+    - name: "[Role archetype]"
+      level: "Junior-Mid"
+      fit: "primary"
+
+narrative:
+  headline: "One-line professional headline"
+  exit_story: "Bridge from past work to the target domain in 2-3 sentences."
+  superpowers:
+    - "Concrete, evidence-backed strength"
+  proof_points:
+    - name: "Project name"
+      url: ""
+      hero_metric: "Measurable outcome — never invent one"
+  # dashboard:
+  #   url: "https://example.dev/demo"
+  #   password: "demo"
+
+compensation:
+  target_range: "[Your target range]"
+  currency: "EUR"
+  minimum: "[Your minimum]"
+  location_flexibility: "[Your preferred locations and work arrangements]"
+
+location:
+  country: "Germany"
+  city: "[City or leave blank]"
+  timezone: "CET/CEST"
+  visa_status: "Describe your work authorization truthfully — never fake it"
+  language_note: "[Your language requirements or preferences]"
+
+visa:
+  type: "Describe your residence permit / transition"
+  hours_per_week: 0
+  full_time_eligible_from: "YYYY-MM-DD"
+  status: "Describe the current status and next step"
+
+languages:
+  german: "[Level]"
+  german_target: "[Target level]"
+  english: "[Level]"
+
+language:
+  # English modes by default; switch to modes/de/ for German-language JDs.
+  modes_dir: modes
+
+# Hard rules that stop scoring before a report is written. A gate needs an
+# explicit JD sentence; a missing salary is not a dealbreaker.
+hard_skips:
+  - "Werkstudent / working student / internship / thesis-only roles (full-time only)"
+  - "Freelance / contractor-only engagements"
+  - "Roles that require employer visa sponsorship"
+  - "Annotation-heavy or manual-operation roles"
+  - "Roles outside your configured target countries"
+
+# Only sources that EXCLUSIVELY list visa-sponsored roles belong here.
+visa_sponsorship_sources: []
+
+culture_screen:
+  require:
+    - "Team size 1-100 / startup or small product organisation"
+    - "[Your working-language preference]"
+    - "Junior/mid level with room to learn"
+    - "Hands-on building with end-to-end ownership"
+  deprioritize_if_absent: false
+
+master_profile:
+  source: "/path/to/your/MASTER_PROFILE.md"
+  github_inventory: "/path/to/your/github-project-inventory.md"
+  work_inventory_answers: "/path/to/your/work-inventory-answers.json"
+  synced: "YYYY-MM-DD"
+  years_relevant: 0
+  years_basis: "Paid full-time roles only"
+  headline_projects_by_family: {}
+  evidence_metrics: []
+  omit_from_cv: []
