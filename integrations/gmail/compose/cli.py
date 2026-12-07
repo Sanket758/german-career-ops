@@ -2,7 +2,7 @@
 """CLI entry point for the Gmail compose subagent.
 
 Usage:
-    python -m gmail_compose \
+    python -m integrations.gmail.compose \
         --recipient nikolaus@beebop.ai \
         --subject "Application ..." \
         --body "Email body text..." \
@@ -10,7 +10,7 @@ Usage:
         --dry-run
 
 Or, for a full job-posting pipeline:
-    python -m gmail_compose --job-url=https://... --recipient nikolaus@beebop.ai
+    python -m integrations.gmail.compose --job-url=https://... --recipient nikolaus@beebop.ai
 
 What it does:
   1. Fetches or parses the job description.
@@ -36,7 +36,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from gmail_compose import subagent  # noqa: E402
+from integrations.gmail.compose import subagent  # noqa: E402
 
 
 def build_parser() -> argparse.ArgumentParser:

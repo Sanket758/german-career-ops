@@ -1,4 +1,4 @@
-"""Tests for gmail_agent.history — Gmail History API sync primitives.
+"""Tests for integrations.gmail.agent.history — Gmail History API sync primitives.
 
 Covers the W2_HISTORY contract: paginated ``users.history.list`` fetching
 (with a mocked service — never a real API call), messagesAdded extraction,
@@ -10,8 +10,8 @@ from typing import Any
 
 import pytest
 
-from gmail_agent.db import get_connection, init_db
-from gmail_agent.history import (
+from integrations.gmail.agent.db import get_connection, init_db
+from integrations.gmail.agent.history import (
     HistoryError,
     extract_history_id,
     extract_message_ids,
@@ -20,7 +20,7 @@ from gmail_agent.history import (
     load_sync_state,
     save_checkpoint,
 )
-from gmail_agent.models import SyncState
+from integrations.gmail.agent.models import SyncState
 
 UTC = timezone.utc
 
@@ -289,7 +289,7 @@ def test_save_load_scoped_to_account(conn):
 
 def test_save_checkpoint_uses_settings_database_path(tmp_path, monkeypatch):
     """Without an explicit conn, save/load use get_settings().database_path."""
-    from gmail_agent import config
+    from integrations.gmail.agent import config
 
     db_file = tmp_path / "settings-history.db"
     monkeypatch.setenv("DATABASE_PATH", str(db_file))
@@ -305,7 +305,7 @@ def test_save_checkpoint_uses_settings_database_path(tmp_path, monkeypatch):
 
 
 def test_module_imports_cleanly_and_exposes_primitives():
-    import gmail_agent.history as history
+    import integrations.gmail.agent.history as history
 
     required = {
         "get_changes",

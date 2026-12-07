@@ -25,6 +25,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from integrations.gmail.agent.config import resolve_database_path
+
 import openpyxl
 
 # ── Paths ──────────────────────────────────────────────────────────────
@@ -35,7 +37,7 @@ DESKTOP = Path.home() / "Desktop"
 XLSX_PATH = DATA_DIR / "gmail_tracker.xlsx"
 NOTICE_PATH = DESKTOP / "gmail-notice.txt"
 
-REAL_DB_PATH = PROJECT_ROOT / "gmail_agent" / "gmail.db"
+REAL_DB_PATH = resolve_database_path(PROJECT_ROOT)
 
 WAL_NOTE = (
     "Backup note: gmail.db uses SQLite WAL. Checkpoint it "

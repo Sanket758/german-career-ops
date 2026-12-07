@@ -1,4 +1,4 @@
-"""Validation tests for gmail_agent.models.
+"""Validation tests for integrations.gmail.agent.models.
 
 Covers the W1 data contract: every model must construct from its required
 fields, enforce bounds/format where documented, and round-trip through JSON
@@ -10,7 +10,7 @@ from datetime import datetime
 import pytest
 from pydantic import ValidationError
 
-from gmail_agent.models import (
+from integrations.gmail.agent.models import (
     ApplicationEvent,
     ClassificationResult,
     MatchLevel,

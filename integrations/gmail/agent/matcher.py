@@ -32,8 +32,8 @@ import re
 from difflib import SequenceMatcher
 from typing import Any
 
-from gmail_agent.models import MatchLevel, MatchResult, NormalizedEmail
-from gmail_agent.parser import (
+from integrations.gmail.agent.models import MatchLevel, MatchResult, NormalizedEmail
+from integrations.gmail.agent.parser import (
     extract_metadata,
     extract_role,
     extract_sender_company,

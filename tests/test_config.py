@@ -1,11 +1,11 @@
-"""Tests for gmail_agent.config settings."""
+"""Tests for integrations.gmail.agent.config settings."""
 
 from pathlib import Path
 
 import pytest
 from pydantic import ValidationError
 
-from gmail_agent.config import PROJECT_ROOT, Settings
+from integrations.gmail.agent.config import PROJECT_ROOT, Settings
 
 
 def test_settings_defaults_match_existing_conventions():
@@ -26,7 +26,8 @@ def test_settings_paths_resolve_under_project_root(monkeypatch):
     settings = Settings()
     assert settings.gmail_creds_path == PROJECT_ROOT / "credentials.json"
     assert settings.token_path == PROJECT_ROOT / "token.json"
-    assert settings.database_path == PROJECT_ROOT / "gmail_agent" / "gmail.db"
+    assert settings.database_path == PROJECT_ROOT / "data" / "gmail_agent.db"
+    assert PROJECT_ROOT == Path(__file__).resolve().parents[1]
     assert settings.log_dir == PROJECT_ROOT / "logs"
 
 
@@ -58,3 +59,24 @@ def test_settings_derives_log_paths_from_log_dir():
     assert settings.operational_log_path == log_dir / "gmail-service.log"
     assert settings.events_log_path == log_dir / "events.jsonl"
     assert settings.dead_letter_log_path == log_dir / "dead-letter.jsonl"
+
+
+def test_database_path_falls_back_to_legacy_location(tmp_path):
+    from integrations.gmail.agent.config import resolve_database_path
+
+    legacy = tmp_path / "gmail_agent" / "gmail.db"
+    legacy.parent.mkdir()
+    legacy.touch()
+    assert resolve_database_path(tmp_path) == legacy
+
+
+def test_database_path_prefers_runtime_data_over_legacy(tmp_path):
+    from integrations.gmail.agent.config import resolve_database_path
+
+    runtime = tmp_path / "data" / "gmail_agent.db"
+    runtime.parent.mkdir()
+    runtime.touch()
+    legacy = tmp_path / "gmail_agent" / "gmail.db"
+    legacy.parent.mkdir()
+    legacy.touch()
+    assert resolve_database_path(tmp_path) == runtime

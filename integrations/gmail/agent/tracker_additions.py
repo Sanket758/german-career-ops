@@ -22,7 +22,7 @@ import uuid
 from pathlib import Path
 from typing import Any, Mapping
 
-from gmail_agent.state_machine import normalize_state, to_tracker_status
+from integrations.gmail.agent.state_machine import normalize_state, to_tracker_status
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_ADDITIONS_DIR = PROJECT_ROOT / "batch" / "tracker-additions"

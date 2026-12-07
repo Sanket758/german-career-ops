@@ -1,8 +1,8 @@
-"""Tests for gmail_agent.logging_config (3-layer logging foundation)."""
+"""Tests for integrations.gmail.agent.logging_config (3-layer logging foundation)."""
 
 import json
 
-from gmail_agent.logging_config import log_dead_letter, log_event, setup_logging
+from integrations.gmail.agent.logging_config import log_dead_letter, log_event, setup_logging
 
 
 def test_setup_logging_writes_operational_log(tmp_path):

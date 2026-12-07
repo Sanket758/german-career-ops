@@ -12,7 +12,7 @@ import html
 import quopri
 import email.utils
 
-from gmail_agent.tracker_additions import write_tracker_additions
+from integrations.gmail.agent.tracker_additions import write_tracker_additions
 
 try:
     from tqdm import tqdm

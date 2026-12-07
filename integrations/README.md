@@ -25,10 +25,10 @@ career-ops-germany/data/burn-list.tsv    ← rejection → 6-month cooldown
 ```bash
 # Full sync: Gmail → upstream → Germany tracker + burn list
 source .career-ops-env/bin/activate
-python career-ops-germany/integrations/gmail_bridge.py
+python integrations/gmail_bridge.py
 
 # Or with uv:
-uv run python career-ops-germany/integrations/gmail_bridge.py
+uv run python integrations/gmail_bridge.py
 ```
 
 ### Standalone Rejection Parser
@@ -61,3 +61,18 @@ uv run python career-ops-germany/integrations/rejection_parser.py
 | `gmail_bridge.py` | Full Gmail → tracker + burn list pipeline |
 | `rejection_parser.py` | Standalone tracker → burn list backfill |
 | `README.md` | This file |
+
+## Gmail Packages
+
+The sync agent and compose subagent live in `integrations/gmail/agent/` and
+`integrations/gmail/compose/`. Import them as `integrations.gmail.agent` and
+`integrations.gmail.compose`. Run the compose CLI from the repository root:
+
+```bash
+python -m integrations.gmail.compose --help
+```
+
+The sync database defaults to `data/gmail_agent.db` and falls back to the legacy
+`gmail_agent/gmail.db` when the runtime database is absent. Compose history stays
+in `data/gmail_compose.db`. OAuth credentials and the separate read-only and
+compose tokens remain rooted at the repository root.

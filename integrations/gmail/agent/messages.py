@@ -30,7 +30,7 @@ from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from typing import Any
 
-from gmail_agent.models import NormalizedEmail
+from integrations.gmail.agent.models import NormalizedEmail
 
 logger = logging.getLogger(__name__)
 

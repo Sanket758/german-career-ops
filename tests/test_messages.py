@@ -1,4 +1,4 @@
-"""Tests for gmail_agent.messages (W2_MESSAGES).
+"""Tests for integrations.gmail.agent.messages (W2_MESSAGES).
 
 Covers the full-fetch wrapper, header extraction, the MIME body walker
 (plain / html / nested / defense-in-depth), RFC-2822 date parsing, the
@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 
 import pytest
 
-from gmail_agent.messages import (
+from integrations.gmail.agent.messages import (
     MAX_MIME_DEPTH,
     detect_language,
     extract_body,
@@ -21,7 +21,7 @@ from gmail_agent.messages import (
     normalize_message,
     parse_date,
 )
-from gmail_agent.models import NormalizedEmail
+from integrations.gmail.agent.models import NormalizedEmail
 
 
 # ── Fixtures / helpers ───────────────────────────────────────────────

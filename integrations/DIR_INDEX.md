@@ -2,7 +2,9 @@
 
 Contains bridges and connectors for external services.
 
-| File | Description |
+| Path | Description |
 |------|-------------|
+| `gmail/agent/` | Gmail read-only sync agent package. |
+| `gmail/compose/` | Gmail draft composition package and module CLI. |
 | `gmail_bridge.py` | Wrapper for Gmail sync, updates local data with interview/rejection signals. |
-| `gmail_sync.py` | Core Gmail API integration logic. |
+| `rejection_parser.py` | Backfills burn-list entries from tracker rejections. |

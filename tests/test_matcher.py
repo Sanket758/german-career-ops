@@ -1,4 +1,4 @@
-"""Validation tests for gmail_agent.matcher (W3_MATCH).
+"""Validation tests for integrations.gmail.agent.matcher (W3_MATCH).
 
 Covers the 5-level cascading matcher contract (bar.md § Module Structure —
 ``matcher.py``): explicit ID → sender+company → subject → body entities →
@@ -8,8 +8,8 @@ handles the ATS-generic-sender case (noreply@smartrecruiters.com).
 
 from datetime import datetime, timezone
 
-from gmail_agent.matcher import match_email
-from gmail_agent.models import MatchLevel, NormalizedEmail
+from integrations.gmail.agent.matcher import match_email
+from integrations.gmail.agent.models import MatchLevel, NormalizedEmail
 
 UTC = timezone.utc
 

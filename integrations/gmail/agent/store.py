@@ -33,9 +33,9 @@ import sqlite3
 from datetime import datetime, timezone
 from typing import Any
 
-from gmail_agent.config import get_settings
-from gmail_agent.db import get_connection, init_db
-from gmail_agent.models import (
+from integrations.gmail.agent.config import get_settings
+from integrations.gmail.agent.db import get_connection, init_db
+from integrations.gmail.agent.models import (
     ApplicationEvent,
     ClassificationResult,
     MatchResult,

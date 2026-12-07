@@ -13,8 +13,17 @@ from pathlib import Path
 from pydantic import AliasChoices, Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-# Repo root: gmail_agent/config.py → package dir → project root
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
+# Repo root: integrations.gmail.agent/config.py → package dir → project root
+PROJECT_ROOT = Path(__file__).resolve().parents[3]
+
+
+def resolve_database_path(project_root: Path = PROJECT_ROOT) -> Path:
+    """Prefer the runtime data DB, falling back to the legacy package DB."""
+    runtime_path = project_root / "data" / "gmail_agent.db"
+    legacy_path = project_root / "gmail_agent" / "gmail.db"
+    if runtime_path.exists() or not legacy_path.exists():
+        return runtime_path
+    return legacy_path
 
 
 class Settings(BaseSettings):
@@ -53,7 +62,7 @@ class Settings(BaseSettings):
     review_threshold: float = Field(default=0.70, ge=0.0, le=1.0)
 
     # ── Storage ──────────────────────────────────────────────────────────
-    database_path: Path = PROJECT_ROOT / "gmail_agent" / "gmail.db"
+    database_path: Path = resolve_database_path()
     log_dir: Path = PROJECT_ROOT / "logs"
 
     @model_validator(mode="after")

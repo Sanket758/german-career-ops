@@ -1,10 +1,10 @@
-"""Tests for gmail_agent.db schema foundation."""
+"""Tests for integrations.gmail.agent.db schema foundation."""
 
 import sqlite3
 
 import pytest
 
-from gmail_agent.db import get_connection, init_db
+from integrations.gmail.agent.db import get_connection, init_db
 
 REQUIRED_TABLES = {"gmail_messages", "application_events", "applications", "gmail_state"}
 

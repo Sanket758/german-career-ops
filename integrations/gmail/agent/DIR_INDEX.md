@@ -1,4 +1,4 @@
-# gmail_agent — DIR_INDEX
+# integrations.gmail.agent — DIR_INDEX
 
 Gmail sync engine (event-driven pipeline; see `../.gauntlet/bar/bar.md` for
 the architecture and schema).

@@ -28,7 +28,7 @@ import os
 import sys
 from pathlib import Path
 
-from gmail_agent.burn_list import (
+from integrations.gmail.agent.burn_list import (
     BURN_COOLDOWN_MONTHS,
     get_burned_companies,
     is_company_burned,
@@ -37,7 +37,7 @@ from gmail_agent.burn_list import (
     normalize_company,
     save_burn_list as _save_burn_list,
 )
-from gmail_agent.tracker_additions import write_tracker_additions
+from integrations.gmail.agent.tracker_additions import write_tracker_additions
 
 # ── Path setup ──────────────────────────────────────────────────────
 GERMANY_ROOT = Path(__file__).resolve().parent.parent
@@ -57,7 +57,7 @@ DE_SCAN_HISTORY = GERMANY_ROOT / "data" / "scan-history.tsv"
 
 
 # Local aliases keep the module's old call surface; the implementations live
-# in gmail_agent.burn_list and are shared with rejection_parser.py.
+# in integrations.gmail.agent.burn_list and are shared with rejection_parser.py.
 def load_burn_list() -> list[dict]:
     return _load_burn_list(DE_BURN_LIST)
 

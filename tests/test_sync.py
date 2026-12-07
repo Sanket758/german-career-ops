@@ -1,4 +1,4 @@
-"""Tests for gmail_agent.sync — the W4_ENGINE main sync engine.
+"""Tests for integrations.gmail.agent.sync — the W4_ENGINE main sync engine.
 
 Covers the orchestration contract (bar.md § Crash Safety / Module Structure):
     bootstrap when no checkpoint (messages.list newer_than + profile historyId)
@@ -18,11 +18,11 @@ from typing import Any
 
 import pytest
 
-from gmail_agent.classifier import ClassificationResult
-from gmail_agent.db import get_connection, init_db
-from gmail_agent.history import DEFAULT_ACCOUNT, load_checkpoint, save_checkpoint
-from gmail_agent.models import SyncState
-from gmail_agent.store import (
+from integrations.gmail.agent.classifier import ClassificationResult
+from integrations.gmail.agent.db import get_connection, init_db
+from integrations.gmail.agent.history import DEFAULT_ACCOUNT, load_checkpoint, save_checkpoint
+from integrations.gmail.agent.models import SyncState
+from integrations.gmail.agent.store import (
     STATUS_PROCESSED,
     count_events_by_type,
     get_all_applications,
@@ -30,7 +30,7 @@ from gmail_agent.store import (
     get_processing_status,
     save_application,
 )
-from gmail_agent.sync import (
+from integrations.gmail.agent.sync import (
     REVIEW_EVENT_TYPE,
     ProcessOutcome,
     SyncResult,
@@ -315,8 +315,8 @@ def test_ambiguous_match_queues_review_even_at_auto_confidence(monkeypatch: pyte
         _seed_application(conn, status="Applied")
         _fake_classify(monkeypatch, event_type="REJECTION", confidence=0.99)
 
-        import gmail_agent.sync as sync_mod
-        from gmail_agent.models import MatchLevel, MatchResult
+        import integrations.gmail.agent.sync as sync_mod
+        from integrations.gmail.agent.models import MatchLevel, MatchResult
 
         def _ambiguous_match(*args: Any, **kwargs: Any) -> MatchResult:
             return MatchResult(
@@ -573,7 +573,7 @@ def _new_conn():
     from pathlib import Path
     import tempfile
 
-    import gmail_agent.db as _db
+    import integrations.gmail.agent.db as _db
 
     c = _db.get_connection(Path(tempfile.mkdtemp()) / "sync-test.db")
     init_db(c)
@@ -581,7 +581,7 @@ def _new_conn():
 
 
 def _fake_classify(monkeypatch: pytest.MonkeyPatch, event_type: str, confidence: float) -> None:
-    import gmail_agent.sync as sync_mod
+    import integrations.gmail.agent.sync as sync_mod
 
     def fake(email: Any) -> ClassificationResult:
         return ClassificationResult(

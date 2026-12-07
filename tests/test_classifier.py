@@ -1,4 +1,4 @@
-"""Validation tests for gmail_agent.classifier (W3_CLASS).
+"""Validation tests for integrations.gmail.agent.classifier (W3_CLASS).
 
 Covers the multi-signal classifier contract (bar.md § Classification
 Confidence Thresholds): rule-score + sender-evidence fusion into a 0..1
@@ -11,14 +11,14 @@ from datetime import datetime, timezone
 
 import pytest
 
-from gmail_agent.classifier import (
+from integrations.gmail.agent.classifier import (
     confidence_tier,
     fuse_confidence,
     classify_email,
     llm_fusion,
     sender_evidence,
 )
-from gmail_agent.models import ClassificationResult, NormalizedEmail
+from integrations.gmail.agent.models import ClassificationResult, NormalizedEmail
 
 UTC = timezone.utc
 
@@ -262,7 +262,7 @@ def test_classify_never_raises_on_barren_email():
 
 
 def test_catalog_phrases_are_lowercased_and_deduped():
-    from gmail_agent.classifier import _LOWER_CATALOG
+    from integrations.gmail.agent.classifier import _LOWER_CATALOG
 
     for event, (en_words, de_words) in _LOWER_CATALOG.items():
         assert len(en_words) == len(set(en_words)), event
@@ -289,7 +289,7 @@ def test_two_phrase_offer_mail_stays_in_review_tier():
 def test_tie_breaks_to_earlier_more_specific_event():
     # One REJECTION phrase and one SCREENING phrase → tie. EVENT_TYPES puts
     # REJECTION first (more specific), so it must win deterministically.
-    from gmail_agent.classifier import rule_score
+    from integrations.gmail.agent.classifier import rule_score
 
     email = _email(
         subject="Status",

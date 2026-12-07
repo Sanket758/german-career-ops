@@ -25,7 +25,7 @@ from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from email.utils import formatdate, make_msgid
 
-from gmail_compose.config import get_settings
+from integrations.gmail.compose.config import get_settings
 
 # The API rejects messages over 10 MiB total; base64 inflation + MIME overhead
 # is the binding constraint on the source file. 34 MiB is the safe ceiling.

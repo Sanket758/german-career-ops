@@ -21,7 +21,7 @@ from google.oauth2.credentials import Credentials
 from google_auth_oauthlib.flow import InstalledAppFlow
 from googleapiclient.discovery import build
 
-from gmail_agent.config import get_settings
+from integrations.gmail.agent.config import get_settings
 
 
 class GmailAuthError(RuntimeError):

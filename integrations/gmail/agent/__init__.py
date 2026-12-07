@@ -1,4 +1,4 @@
-"""gmail_agent — foundation package for the Gmail sync engine.
+"""integrations.gmail.agent — foundation package for the Gmail sync engine.
 
 W1_FOUND: the data-contract models, settings, 3-layer logging, and SQLite
 schema. Later waves (W2 auth/history/messages, W3 classify/match,
@@ -7,7 +7,7 @@ W4 engine/review/reconciliation) build the pipeline on these interfaces.
 
 from __future__ import annotations
 
-from gmail_agent import (
+from integrations.gmail.agent import (
     auth,
     classifier,
     config,
@@ -19,11 +19,11 @@ from gmail_agent import (
     models,
     store,
 )
-from gmail_agent.auth import GmailAuthError, get_gmail_service
-from gmail_agent.classifier import classify_email, confidence_tier
-from gmail_agent.config import PROJECT_ROOT, Settings, get_settings
-from gmail_agent.matcher import match_email
-from gmail_agent.models import (
+from integrations.gmail.agent.auth import GmailAuthError, get_gmail_service
+from integrations.gmail.agent.classifier import classify_email, confidence_tier
+from integrations.gmail.agent.config import PROJECT_ROOT, Settings, get_settings
+from integrations.gmail.agent.matcher import match_email
+from integrations.gmail.agent.models import (
     ApplicationEvent,
     ClassificationResult,
     MatchLevel,

@@ -6,7 +6,7 @@ unchanged. Scope is overridden to the compose scope (drafting), not the
 read-only scope used by the sync engine.
 
 The compose token defaults to ``token-compose.json`` — deliberately NOT the
-``token.json`` used by ``gmail_agent`` (read-only scope). Sharing one file
+``token.json`` used by ``integrations.gmail.agent`` (read-only scope). Sharing one file
 between two different scope sets means whichever flow writes last revokes
 the other's credentials. ``warn_on_token_scope_collision`` detects that
 misconfiguration at startup.
@@ -34,16 +34,16 @@ class Settings(BaseSettings):
     # ── Gmail OAuth ───────────────────────────────────────────────────────
     # Env vars: GMAIL_CREDS_PATH, GMAIL_TOKEN_PATH, GMAIL_SCOPES.
     gmail_creds_path: Path = Field(
-        default=Path(__file__).resolve().parent.parent / "credentials.json",
+        default=Path(__file__).resolve().parents[3] / "credentials.json",
         validation_alias="GMAIL_CREDS_PATH",
         description="Path to the Google Cloud OAuth 2.0 client secrets JSON.",
     )
     token_path: Path = Field(
-        default=Path(__file__).resolve().parent.parent / "token-compose.json",
+        default=Path(__file__).resolve().parents[3] / "token-compose.json",
         validation_alias=AliasChoices("GMAIL_TOKEN_PATH", "TOKEN_PATH"),
         description=(
             "Path where the OAuth token JSON is persisted. MUST differ from "
-            "the gmail_agent read-only token (token.json) because the scopes "
+            "the integrations.gmail.agent read-only token (token.json) because the scopes "
             "are different."
         ),
     )
@@ -55,7 +55,7 @@ class Settings(BaseSettings):
 
     # ── Storage / defaults ────────────────────────────────────────────────
     database_path: Path = Field(
-        default=Path(__file__).resolve().parent.parent / "data" / "gmail_compose.db",
+        default=Path(__file__).resolve().parents[3] / "data" / "gmail_compose.db",
         description="Path to the SQLite database for draft history.",
     )
 
@@ -63,11 +63,11 @@ class Settings(BaseSettings):
     def _validate_paths(self) -> "Settings":
         if not self.gmail_creds_path.is_absolute():
             self.gmail_creds_path = (
-                Path(__file__).resolve().parent.parent / self.gmail_creds_path
+                Path(__file__).resolve().parents[3] / self.gmail_creds_path
             )
         if not self.token_path.is_absolute():
             self.token_path = (
-                Path(__file__).resolve().parent.parent / self.token_path
+                Path(__file__).resolve().parents[3] / self.token_path
             )
         return self
 
@@ -95,22 +95,22 @@ def token_scope_warnings(settings: Settings | None = None) -> list[str]:
     warnings_found: list[str] = []
 
     try:
-        from gmail_agent.config import get_settings as get_agent_settings
+        from integrations.gmail.agent.config import get_settings as get_agent_settings
 
         agent_token = Path(get_agent_settings().token_path)
     except Exception:  # pragma: no cover - settings import is local and stable
-        agent_token = Path(__file__).resolve().parent.parent / "token.json"
+        agent_token = Path(__file__).resolve().parents[3] / "token.json"
 
     if settings.token_path.resolve() == agent_token.resolve():
         warnings_found.append(
-            "gmail_compose and gmail_agent share the same OAuth token file "
+            "integrations.gmail.compose and integrations.gmail.agent share the same OAuth token file "
             f"({settings.token_path}) but request different scopes "
             "(compose vs readonly). Set GMAIL_TOKEN_PATH to a distinct file "
             "(e.g. token-compose.json) or one flow will invalidate the other."
         )
     if READONLY_SCOPE in settings.scopes:
         warnings_found.append(
-            "gmail_compose is configured with the gmail.readonly scope; "
+            "integrations.gmail.compose is configured with the gmail.readonly scope; "
             "draft creation requires gmail.compose."
         )
     return warnings_found

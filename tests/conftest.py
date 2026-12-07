@@ -12,7 +12,7 @@ import pytest
 
 @pytest.fixture(autouse=True)
 def isolated_gmail_logs(tmp_path, monkeypatch):
-    import gmail_agent.sync as sync_mod
+    import integrations.gmail.agent.sync as sync_mod
 
     def _paths(events_log, dead_letter_log):
         return (

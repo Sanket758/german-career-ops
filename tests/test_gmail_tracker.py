@@ -14,8 +14,8 @@ from types import SimpleNamespace
 
 import pytest
 
-import gmail_agent.sync as sync_mod
-from gmail_agent.models import ImapState
+import integrations.gmail.agent.sync as sync_mod
+from integrations.gmail.agent.models import ImapState
 
 _TRACKER_PATH = Path(__file__).resolve().parent.parent / "scripts" / "gmail_tracker.py"
 

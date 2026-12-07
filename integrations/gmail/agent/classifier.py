@@ -33,8 +33,8 @@ from __future__ import annotations
 
 import re
 
-from gmail_agent.models import ClassificationResult, NormalizedEmail
-from gmail_agent.state_machine import EVENT_TO_STATE
+from integrations.gmail.agent.models import ClassificationResult, NormalizedEmail
+from integrations.gmail.agent.state_machine import EVENT_TO_STATE
 
 # Event types this classifier can emit — must be a subset of the state
 # machine's vocabulary (EVENT_TO_STATE keys), so the engine can always

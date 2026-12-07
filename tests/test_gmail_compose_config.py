@@ -1,16 +1,23 @@
-"""Token/scope isolation between gmail_agent (readonly) and gmail_compose."""
+"""Token/scope isolation between integrations.gmail.agent (readonly) and integrations.gmail.compose."""
 
 import warnings
 
-import gmail_agent.config as agent_config
-import gmail_compose.config as compose_config
+import integrations.gmail.agent.config as agent_config
+import integrations.gmail.compose.config as compose_config
 
 
-def test_compose_token_default_is_distinct_from_readonly_token():
+def test_compose_token_default_is_distinct_from_readonly_token(monkeypatch):
+    monkeypatch.delenv("GMAIL_CREDS_PATH", raising=False)
+    monkeypatch.delenv("GMAIL_TOKEN_PATH", raising=False)
+    monkeypatch.delenv("TOKEN_PATH", raising=False)
+    monkeypatch.delenv("GMAIL_SCOPES", raising=False)
     agent_config.get_settings.cache_clear()
     compose = compose_config.Settings()
     readonly = agent_config.get_settings()
     assert compose.token_path.name == "token-compose.json"
+    assert compose.gmail_creds_path == compose_config.Path(__file__).resolve().parents[1] / "credentials.json"
+    assert compose.database_path == compose_config.Path(__file__).resolve().parents[1] / "data" / "gmail_compose.db"
+    assert compose.scopes == ["https://www.googleapis.com/auth/gmail.compose"]
     assert readonly.token_path.name == "token.json"
     assert compose.token_path.resolve() != readonly.token_path.resolve()
     assert compose_config.token_scope_warnings(compose) == []

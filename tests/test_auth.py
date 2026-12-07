@@ -1,4 +1,4 @@
-"""Tests for gmail_agent.auth.
+"""Tests for integrations.gmail.agent.auth.
 
 Covers the W2_AUTH contract: settings provide the credential paths and the
 read-only scope, a missing client-secrets file raises a clear error, and the
@@ -10,9 +10,9 @@ import os
 
 import pytest
 
-import gmail_agent.auth as auth
-from gmail_agent.auth import GmailAuthError, get_gmail_service
-from gmail_agent.config import PROJECT_ROOT, Settings, get_settings
+import integrations.gmail.agent.auth as auth
+from integrations.gmail.agent.auth import GmailAuthError, get_gmail_service
+from integrations.gmail.agent.config import PROJECT_ROOT, Settings, get_settings
 
 
 # ── Settings paths ───────────────────────────────────────────────────

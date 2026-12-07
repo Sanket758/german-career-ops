@@ -1,4 +1,4 @@
-"""Tests for gmail_agent.store — SQLite event store with audit trail.
+"""Tests for integrations.gmail.agent.store — SQLite event store with audit trail.
 
 Covers the W2_SQLITE contract: save + retrieve of normalized emails,
 the classification → match → event persistence chain, audit-trail reads,
@@ -11,15 +11,15 @@ from typing import Any
 
 import pytest
 
-from gmail_agent.db import get_connection, init_db
-from gmail_agent.models import (
+from integrations.gmail.agent.db import get_connection, init_db
+from integrations.gmail.agent.models import (
     ApplicationEvent,
     ClassificationResult,
     MatchLevel,
     MatchResult,
     NormalizedEmail,
 )
-from gmail_agent.store import (
+from integrations.gmail.agent.store import (
     STATUS_PROCESSED,
     STATUS_UNPROCESSED,
     get_all_applications,
@@ -130,7 +130,7 @@ def test_get_message_by_id_returns_none_when_absent(conn):
 
 def test_default_connection_uses_settings_database_path(tmp_path, monkeypatch):
     """Without an explicit conn, store() uses get_settings().database_path."""
-    from gmail_agent import config
+    from integrations.gmail.agent import config
 
     db_file = tmp_path / "settings-path.db"
     monkeypatch.setenv("DATABASE_PATH", str(db_file))

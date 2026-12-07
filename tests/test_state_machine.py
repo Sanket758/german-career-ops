@@ -1,4 +1,4 @@
-"""Validation tests for gmail_agent.state_machine.
+"""Validation tests for integrations.gmail.agent.state_machine.
 
 Covers the W2_STATE contract: the canonical state vocabulary, legal/illegal
 transition enforcement, the manual-override escape hatch (human review
@@ -7,7 +7,7 @@ queue), terminal-state detection, and the event_type → target mapping.
 
 import pytest
 
-from gmail_agent.state_machine import (
+from integrations.gmail.agent.state_machine import (
     EVENT_TO_STATE,
     STATUSES,
     TRANSITIONS,

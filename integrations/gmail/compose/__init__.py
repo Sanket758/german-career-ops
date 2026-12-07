@@ -1,4 +1,4 @@
-"""gmail_compose — Gmail compose subagent.
+"""integrations.gmail.compose — Gmail compose subagent.
 
 Writes a tailored application email (no placeholders), attaches a tailored
 CV, and saves it as a DRAFT in Gmail for review before send.

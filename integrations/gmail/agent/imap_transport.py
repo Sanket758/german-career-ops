@@ -29,14 +29,14 @@ from email.header import decode_header, make_header
 from email.message import Message
 from pathlib import Path
 
-from gmail_agent.messages import (
+from integrations.gmail.agent.messages import (
     DEFAULT_MAX_BODY_CHARS,
     _strip_html,
     detect_language,
     parse_date,
 )
-from gmail_agent.models import NormalizedEmail
-from gmail_agent.parser import clean_text
+from integrations.gmail.agent.models import NormalizedEmail
+from integrations.gmail.agent.parser import clean_text
 
 DEFAULT_HOST = "imap.gmail.com"
 DEFAULT_PORT = 993

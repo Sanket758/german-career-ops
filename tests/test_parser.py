@@ -1,4 +1,4 @@
-"""Validation tests for gmail_agent.parser.
+"""Validation tests for integrations.gmail.agent.parser.
 
 Covers the W2_PARSER contract: HTML→text cleaning, de/en language
 detection (keyword-heuristic fallback, langdetect-optional), and metadata
@@ -6,7 +6,7 @@ signal extraction — company, role, application id, location — that feed
 W3_CLASS / W3_MATCH.
 """
 
-from gmail_agent.parser import (
+from integrations.gmail.agent.parser import (
     clean_text,
     detect_language,
     extract_application_id,

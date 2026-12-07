@@ -20,7 +20,7 @@ import argparse
 import datetime
 from pathlib import Path
 
-from gmail_agent.burn_list import (
+from integrations.gmail.agent.burn_list import (
     BURN_COOLDOWN_MONTHS,
     get_burned_companies,
     load_burn_list as _load_burn_list,
@@ -34,7 +34,7 @@ DE_BURN_LIST = GERMANY_ROOT / "data" / "burn-list.tsv"
 
 
 # Local aliases keep the module's old import surface while the shared
-# helpers in gmail_agent.burn_list are the single source of truth.
+# helpers in integrations.gmail.agent.burn_list are the single source of truth.
 def load_burn_list() -> list[dict]:
     return _load_burn_list(DE_BURN_LIST)
 

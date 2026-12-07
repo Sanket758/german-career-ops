@@ -1,6 +1,6 @@
 """Gmail OAuth 2.0 authentication with the compose scope.
 
-Reuses the existing ``gmail_agent.auth`` pattern but requests the
+Reuses the existing ``integrations.gmail.agent.auth`` pattern but requests the
 least-permissive scope that still allows drafting::
 
     https://www.googleapis.com/auth/gmail.compose
@@ -27,7 +27,7 @@ from google.oauth2.credentials import Credentials
 from google_auth_oauthlib.flow import InstalledAppFlow
 from googleapiclient.discovery import build
 
-from gmail_compose.config import get_settings, warn_on_token_scope_collision
+from integrations.gmail.compose.config import get_settings, warn_on_token_scope_collision
 
 # Least-permissive scope that allows drafting.
 COMPOSE_SCOPE = "https://www.googleapis.com/auth/gmail.compose"

@@ -38,7 +38,7 @@ CRASH-SAFE CONTRACT (read before using):
 Every public function accepts an optional ``conn`` so the engine can share
 one connection/transaction across stages; when omitted, a connection to
 ``get_settings().database_path`` is opened (and the schema initialized) for
-that call and closed afterwards — mirroring ``gmail_agent.store``.
+that call and closed afterwards — mirroring ``integrations.gmail.agent.store``.
 """
 
 from __future__ import annotations
@@ -48,9 +48,9 @@ import sqlite3
 from datetime import datetime
 from typing import Any
 
-from gmail_agent.config import get_settings
-from gmail_agent.db import get_connection, init_db
-from gmail_agent.models import ImapState, SyncState
+from integrations.gmail.agent.config import get_settings
+from integrations.gmail.agent.db import get_connection, init_db
+from integrations.gmail.agent.models import ImapState, SyncState
 
 logger = logging.getLogger(__name__)
 
@@ -67,7 +67,7 @@ class HistoryError(Exception):
     """
 
 
-# ── internal helpers (mirror gmail_agent.store conventions) ──────────
+# ── internal helpers (mirror integrations.gmail.agent.store conventions) ──────────
 
 
 def _default_conn() -> sqlite3.Connection:
@@ -124,7 +124,7 @@ def get_changes(
     checkpointed here (see the module crash-safety contract).
 
     Args:
-        service: an authorized Gmail service (``gmail_agent.auth``).
+        service: an authorized Gmail service (``integrations.gmail.agent.auth``).
         last_history_id: the checkpoint historyId (str). Must be non-empty —
             with no checkpoint the engine must bootstrap (initial messages
             fetch) before change-tracking can start. ``None``/``""`` raises

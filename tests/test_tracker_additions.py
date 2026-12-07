@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from gmail_agent.burn_list import (
+from integrations.gmail.agent.burn_list import (
     get_burned_companies,
     is_company_burned,
     load_burn_list,
@@ -13,7 +13,7 @@ from gmail_agent.burn_list import (
     normalize_company,
     save_burn_list,
 )
-from gmail_agent.tracker_additions import (
+from integrations.gmail.agent.tracker_additions import (
     FIELDS,
     write_tracker_addition,
     write_tracker_additions,

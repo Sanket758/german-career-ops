@@ -29,8 +29,8 @@ from typing import Any
 
 from googleapiclient.errors import HttpError
 
-from gmail_compose.auth import get_gmail_service
-from gmail_compose.config import get_settings
+from integrations.gmail.compose.auth import get_gmail_service
+from integrations.gmail.compose.config import get_settings
 
 # Exponential backoff: start 1s, cap at 30s, 5 retries.
 _MAX_BACKOFF = 30.0
@@ -103,7 +103,7 @@ def build_raw_message(
     Public helper so callers (e.g. the subagent) can inspect the request
     body before committing to the API call.
     """
-    from gmail_compose.message_builder import build_message
+    from integrations.gmail.compose.message_builder import build_message
 
     _, raw_b64url = build_message(to, subject, body, attachment_path)
     return raw_b64url

@@ -40,11 +40,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from gmail_agent import state_machine
-from gmail_agent.classifier import classify_email, confidence_tier
-from gmail_agent.config import get_settings
-from gmail_agent.db import get_connection, init_db
-from gmail_agent.history import (
+from integrations.gmail.agent import state_machine
+from integrations.gmail.agent.classifier import classify_email, confidence_tier
+from integrations.gmail.agent.config import get_settings
+from integrations.gmail.agent.db import get_connection, init_db
+from integrations.gmail.agent.history import (
     DEFAULT_ACCOUNT,
     extract_history_id,
     extract_message_ids,
@@ -53,17 +53,17 @@ from gmail_agent.history import (
     load_sync_state,
     save_checkpoint,
 )
-from gmail_agent.logging_config import log_dead_letter, log_event
-from gmail_agent.matcher import match_email
-from gmail_agent.messages import fetch_message, list_message_ids, normalize_message
-from gmail_agent.models import (
+from integrations.gmail.agent.logging_config import log_dead_letter, log_event
+from integrations.gmail.agent.matcher import match_email
+from integrations.gmail.agent.messages import fetch_message, list_message_ids, normalize_message
+from integrations.gmail.agent.models import (
     ApplicationEvent,
     ClassificationResult,
     MatchResult,
     NormalizedEmail,
     SyncState,
 )
-from gmail_agent.store import (
+from integrations.gmail.agent.store import (
     STATUS_FAILED,
     STATUS_PROCESSED,
     STATUS_UNPROCESSED,

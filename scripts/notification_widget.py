@@ -18,7 +18,9 @@ from __future__ import annotations
 import sqlite3
 from pathlib import Path
 
-DB_PATH = Path(__file__).resolve().parent.parent / "gmail_agent" / "gmail.db"
+from integrations.gmail.agent.config import resolve_database_path
+
+DB_PATH = resolve_database_path(Path(__file__).resolve().parent.parent)
 
 
 def get_status() -> dict[str, int]:
