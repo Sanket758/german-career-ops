@@ -28,27 +28,7 @@
   };
 
   const DEFAULT_PROFILE = {
-    targetRoles: [
-      'AI/ML Engineer (Werkstudent)',
-      'Computer Vision Engineer',
-      'ML Engineer',
-      'Robotics ML Engineer',
-      'Python AI Developer',
-      'MLOps',
-      'Werkstudent AI',
-      'Werkstudent Machine Learning',
-      'Software Engineer AI'
-    ],
-    targetSkills: [
-      'Python', 'PyTorch', 'TensorFlow', 'OpenCV', 'Computer Vision', 'ML', 'AI',
-      'NLP', 'LLM', 'YOLO', 'ROS2', 'Gazebo', 'Docker', 'GCP', 'FastAPI', 'MLOps'
-    ],
-    preferences: {
-      location: 'Berlin',
-      remote: true,
-      maxApplicants: 25,
-      visaStatus: '§16b'
-    }
+    targetRoles: [], targetSkills: [], preferences: { location: '', remote: false, maxApplicants: 25 }
   };
 
   let currentProfile = null;
@@ -447,7 +427,7 @@
     score += Math.min(1.0, factors.contract);
 
     // 4. Location & Remote (Max: 0.5)
-    const targetLoc = (prof.preferences?.location || 'Berlin').toLowerCase();
+    const targetLoc = (prof.preferences?.location || '').toLowerCase();
     if (locationLower.includes(targetLoc)) {
       factors.location += 0.25;
     }

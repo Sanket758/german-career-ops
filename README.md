@@ -21,6 +21,14 @@ cp templates/portals.example.yml portals.yml
 
 Add your CV or configure a resume source when your workflow needs it. Keep candidate details, contact information, CVs, metrics, application history, and generated files in user-owned or ignored files. Review [the data contract](docs/DATA_CONTRACT.md) and [security guidance](docs/SECURITY.md) before connecting external services.
 
+Enable the local pre-commit privacy check after cloning:
+
+```bash
+git config core.hooksPath .githooks
+```
+
+The hook blocks private file paths and checks staged text for the name, phone, and location in your ignored `config/profile.yml`. It never prints matched values. Email is intentionally not part of this check; add or remove markers by editing the local profile fields that the checker reads.
+
 ## Common commands
 
 | Command | Purpose |
